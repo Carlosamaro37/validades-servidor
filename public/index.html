@@ -156,25 +156,34 @@ h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--
 #quem{color:var(--mut);font-size:13px;margin-bottom:12px}
 .usr{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 13px;margin-bottom:7px;font-size:14px}
 .usr b{flex:1;min-width:110px}
-.usr select,.usr button,#formUser select{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:13px}
+.usr select,.usr button{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:13px}
 .usr .del{color:var(--bad);font-weight:600}
-#formUser{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;display:grid;gap:9px}
-#formUser input,#formUser select{width:100%;background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:11px;font-size:16px}
-#userMsg{font-size:14px;font-weight:600;min-height:20px}
-#userMsg.bad{color:var(--bad)}#userMsg.ok{color:var(--ok)}
+.cartao{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;display:grid;gap:9px}
+.cartao input,.cartao select{width:100%;background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:11px;font-size:16px}
+.umsg{font-size:14px;font-weight:600;min-height:20px;margin-top:6px}
+.umsg.bad{color:var(--bad)}.umsg.ok{color:var(--ok)}
 </style>
 <main id="utilizadores" class="wrap hide">
   <div id="quem"></div>
-  <form id="formUser">
+  <form id="formSenha" class="cartao">
+    <strong data-i18n="myPass"></strong>
+    <input type="password" id="msAtual" autocomplete="current-password" data-i18n-ph="curPassPh">
+    <input type="password" id="msNova" autocomplete="new-password" data-i18n-ph="newPassPh">
+    <button class="btn full" type="submit" data-i18n="savePass"></button>
+  </form>
+  <div id="senhaMsg" class="umsg"></div>
+  <div id="soAdmin">
+  <h2 class="sec" data-i18n="usersTitle"></h2>
+  <form id="formUser" class="cartao">
     <strong data-i18n="newUser"></strong>
     <input type="text" id="nuNome" autocomplete="off" autocapitalize="none" spellcheck="false" data-i18n-ph="userPh">
     <input type="password" id="nuSenha" autocomplete="new-password" data-i18n-ph="newPassPh">
     <select id="nuPapel"><option value="estoquista" data-i18n="roleStock"></option><option value="admin" data-i18n="roleAdmin"></option></select>
     <button class="btn full" type="submit" data-i18n="createBtn"></button>
   </form>
-  <div id="userMsg"></div>
-  <h2 class="sec" data-i18n="usersTitle"></h2>
+  <div id="userMsg" class="umsg"></div>
   <div id="listaUsers"></div>
+  </div>
 </main>
 
 <style>

@@ -146,10 +146,25 @@ app.get('/api/sessao', (req, res) => {
   res.json({ autenticado: !!u, utilizador: u ? publico(u) : null });
 });
 
-/* ── utilizadores (só o administrador) ────────────────────────────────── */
-
 const nomeValido = n => /^[A-Za-z0-9._-]{2,32}$/.test(n || '');
 const senhaValida = s => typeof s === 'string' && s.length >= 6 && s.length <= 200;
+
+/* ── a própria senha (qualquer utilizador) ────────────────────────────── */
+/* Pede a senha atual: quem pega num telemóvel com a sessão aberta não a
+   consegue trocar sem a saber. */
+
+app.post('/api/minha-senha', autenticado, express.json({ limit: '1kb' }), (req, res) => {
+  const { atual, nova } = req.body || {};
+  if (!confereSenha(String(atual || ''), req.utilizador.senha))
+    return res.status(400).json({ erro: 'senha_atual_errada' });
+  if (!senhaValida(nova)) return res.status(400).json({ erro: 'senha_curta' });
+  q.mudarSenha.run(hashSenha(nova), req.utilizador.id);
+  // a versão subiu e as outras sessões desta conta caem; esta recebe uma nova
+  darSessao(req, res, q.utilizadorPorId.get(req.utilizador.id));
+  res.json({ ok: true });
+});
+
+/* ── utilizadores (só o administrador) ────────────────────────────────── */
 
 app.get('/api/utilizadores', soAdmin, (req, res) =>
   res.json({ utilizadores: q.utilizadores.all() }));

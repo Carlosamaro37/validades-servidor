@@ -53,8 +53,11 @@ Cada pessoa entra com o seu utilizador e palavra-passe. Há dois papéis:
 
 **Primeiro arranque:** se a base não tiver utilizadores, o servidor cria o
 administrador `admin` (ou o nome em `ADMIN`) com a palavra-passe de `SENHA`.
-Daí em diante as contas gerem-se no botão **Utilizadores** da app, e a `SENHA`
+Daí em diante as contas gerem-se no botão **Conta** da app, e a `SENHA`
 do `.env` deixa de ser usada. Mude logo a palavra-passe do `admin` na app.
+
+Qualquer utilizador troca a própria senha em **Conta**, dando a senha atual.
+As outras sessões dessa conta caem; a do aparelho onde trocou continua.
 
 As palavras-passe guardam-se com `scrypt` e sal, nunca em texto simples. Ao
 entrar recebe um cookie assinado que dura 60 dias. O servidor relê o
@@ -163,6 +166,7 @@ Tudo abaixo de `/api/` pede sessão, menos `login` e `sessao`.
 | POST | `/api/utilizadores` | `{nome, senha, papel}` cria um (**admin**) |
 | PATCH | `/api/utilizadores/:id` | `{senha?, papel?}` (**admin**) |
 | DELETE | `/api/utilizadores/:id` | apaga um (**admin**) |
+| POST | `/api/minha-senha` | `{atual, nova}` troca a própria senha |
 | PUT | `/api/produtos/:plu/foto` | corpo = JPEG ou WebP |
 | GET | `/api/produtos/:plu/foto` | devolve a imagem |
 | DELETE | `/api/produtos/:plu/foto` | apaga a foto |

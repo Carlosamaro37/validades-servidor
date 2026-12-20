@@ -136,7 +136,9 @@ const I18N = {
     userPh: 'Usuario', loginPh: 'Contraseña', loginBtn: 'Entrar', loginErr: 'Usuario o contraseña incorrectos.',
     loginLock: m => `Demasiados intentos. Prueba de nuevo dentro de ${m} min.`,
     logout: 'Salir', forbidden: 'Solo un administrador puede hacer esto.',
-    usersBtn: 'Usuarios', usersTitle: 'Usuarios', newUser: 'Nuevo usuario',
+    usersBtn: 'Cuenta', accountTitle: 'Mi cuenta', usersTitle: 'Usuarios',
+    myPass: 'Cambiar mi contraseña', curPassPh: 'Contraseña actual', savePass: 'Guardar contraseña',
+    passSaved: 'Contraseña cambiada.', newUser: 'Nuevo usuario',
     newPassPh: 'Contraseña (mín. 6 caracteres)', roleAdmin: 'Administrador', roleStock: 'Reponedor',
     createBtn: 'Crear usuario', setPass: 'Contraseña', del: 'Eliminar', you: '(tú)',
     loggedAs: (n, p) => `Has entrado como ${n} · ${p}`,
@@ -148,6 +150,7 @@ const I18N = {
             nome_em_uso: 'Ya existe un usuario con ese nombre.',
             ultimo_admin: 'Tiene que quedar al menos un administrador.',
             a_si_mesmo: 'No puedes eliminar tu propio usuario.',
+            senha_atual_errada: 'La contraseña actual no es correcta.',
             outro: 'No se ha podido guardar.' },
     offline: 'Sin conexión con el servidor.', retry: 'Reintentar',
     gVenc: 'Vencidos', gHoje: 'Hoy', t7: '7 días', tAll: 'Total',
@@ -179,7 +182,9 @@ const I18N = {
     userPh: 'Utilizador', loginPh: 'Palavra-passe', loginBtn: 'Entrar', loginErr: 'Utilizador ou palavra-passe errados.',
     loginLock: m => `Tentativas a mais. Tente de novo daqui a ${m} min.`,
     logout: 'Sair', forbidden: 'Só um administrador pode fazer isto.',
-    usersBtn: 'Utilizadores', usersTitle: 'Utilizadores', newUser: 'Novo utilizador',
+    usersBtn: 'Conta', accountTitle: 'Minha conta', usersTitle: 'Utilizadores',
+    myPass: 'Trocar a minha senha', curPassPh: 'Senha atual', savePass: 'Guardar senha',
+    passSaved: 'Senha alterada.', newUser: 'Novo utilizador',
     newPassPh: 'Palavra-passe (mín. 6 caracteres)', roleAdmin: 'Administrador', roleStock: 'Estoquista',
     createBtn: 'Criar utilizador', setPass: 'Senha', del: 'Eliminar', you: '(você)',
     loggedAs: (n, p) => `Entrou como ${n} · ${p}`,
@@ -191,6 +196,7 @@ const I18N = {
             nome_em_uso: 'Já existe um utilizador com esse nome.',
             ultimo_admin: 'Tem de ficar pelo menos um administrador.',
             a_si_mesmo: 'Não pode eliminar o seu próprio utilizador.',
+            senha_atual_errada: 'A senha atual está errada.',
             outro: 'Não foi possível guardar.' },
     offline: 'Sem ligação ao servidor.', retry: 'Tentar de novo',
     gVenc: 'Vencidos', gHoje: 'Hoje', t7: '7 dias', tAll: 'Total',
@@ -334,15 +340,15 @@ function aplicarIdioma() {
 }
 
 function mostrar(nome) {
-  if ((nome === 'utilizadores' || nome === 'importar') && !eAdmin()) nome = 'lista';
+  if (nome === 'importar' && !eAdmin()) nome = 'lista';
   ecra = nome;
   for (const e of ['lista', 'importar', 'utilizadores']) $(e).classList.toggle('hide', nome !== e);
   $('back').classList.toggle('hide', nome === 'lista');
-  $('users').classList.toggle('hide', !eAdmin() || nome === 'utilizadores');
+  $('users').classList.toggle('hide', !eu || nome === 'utilizadores');
   $('fab').classList.toggle('hide', !eAdmin());
-  $('title').textContent = { lista: T().appTitle, importar: T().importTitle, utilizadores: T().usersTitle }[nome];
+  $('title').textContent = { lista: T().appTitle, importar: T().importTitle, utilizadores: T().accountTitle }[nome];
   redesenhar();
-  if (nome === 'utilizadores') carregarUtilizadores();
+  if (nome === 'utilizadores') { msgUser(''); msgUser('', false, 'senhaMsg'); if (eAdmin()) carregarUtilizadores(); }
   window.scrollTo(0, 0);
 }
 function redesenhar() {
@@ -573,9 +579,9 @@ async function pedidoUser(url, op = {}) {
 }
 const json = (method, corpo) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) });
 
-function msgUser(texto, bom) {
-  const m = $('userMsg');
-  m.textContent = texto || ''; m.className = bom ? 'ok' : 'bad';
+function msgUser(texto, bom, id = 'userMsg') {
+  const m = $(id);
+  m.textContent = texto || ''; m.className = 'umsg ' + (bom ? 'ok' : 'bad');
 }
 const erroUser = c => T().uErr[c] || T().uErr.outro;
 
@@ -587,6 +593,8 @@ async function carregarUtilizadores() {
 function desenharUtilizadores() {
   const t = T();
   $('quem').textContent = eu ? t.loggedAs(eu.nome, nomePapel(eu.papel)) : '';
+  $('soAdmin').classList.toggle('hide', !eAdmin());
+  if (!eAdmin()) return;
   $('listaUsers').innerHTML = utilizadores.map(u => `<div class="usr" data-id="${u.id}">
       <b>${esc(u.nome)} ${u.id === eu?.id ? `<small>${esc(t.you)}</small>` : ''}</b>
       <select class="papel">${['estoquista', 'admin'].map(p =>
@@ -600,7 +608,7 @@ function desenharUtilizadores() {
       const r = await pedidoUser(`api/utilizadores/${u.id}`, json('PATCH', { papel: e.target.value }));
       if (r.erro) { msgUser(erroUser(r.erro)); e.target.value = u.papel; return; }
       msgUser('');
-      if (u.id === eu.id) { eu.papel = e.target.value; if (!eAdmin()) return mostrar('lista'); }
+      if (u.id === eu.id) { eu.papel = e.target.value; if (!eAdmin()) return desenharUtilizadores(); }
       carregarUtilizadores();
     };
     el.querySelector('.pw').onclick = async () => {
@@ -617,6 +625,15 @@ function desenharUtilizadores() {
     });
   });
 }
+
+$('formSenha').onsubmit = async e => {
+  e.preventDefault();
+  const r = await pedidoUser('api/minha-senha',
+    json('POST', { atual: $('msAtual').value, nova: $('msNova').value }));
+  if (r.erro) return msgUser(erroUser(r.erro), false, 'senhaMsg');
+  $('msAtual').value = ''; $('msNova').value = '';
+  msgUser(T().passSaved, true, 'senhaMsg');
+};
 
 $('formUser').onsubmit = async e => {
   e.preventDefault();
