@@ -161,7 +161,8 @@ const I18N = {
     pickBtn: 'Abrir archivo', reading: 'Leyendo…', sending: 'Guardando…',
     srcTitle: 'Informes importados', noSrc: 'Todavía no has importado ningún informe.',
     srcLine: (n, ab, f) => `${n === 1 ? '1 producto' : n + ' productos'} · ${ab} en tienda${f ? ' · ' + f : ''}`,
-    remove: 'Quitar', confirmRemove: a => `¿Quitar el albarán ${a} y todos sus productos?`,
+    remove: 'Quitar', confirmRemove: a => `¿Quitar el albarán ${a}? Sus productos salen de la lista, salvo los que también llegaron en otro albarán: esos se quedan.`,
+    removedRes: (n, m) => `${n} quitados de la lista. ${m === 1 ? '1 se queda' : `${m} se quedan`} porque también llegó en otro albarán.`,
     vazio: 'Aún no hay productos.<br>Importa un informe para empezar.',
     semResultado: q => `Ningún producto encontrado para “${q}”.`, semFiltro: 'Nada en este filtro.',
     gTit: { vencidos: 'Vencidos', hoje: 'Caducan hoy', sem7: 'Esta semana', sem30: 'Este mes',
@@ -278,7 +279,8 @@ const I18N = {
     pickBtn: 'Abrir arquivo', reading: 'Lendo…', sending: 'A guardar…',
     srcTitle: 'Relatórios importados', noSrc: 'Ainda não importou nenhum relatório.',
     srcLine: (n, ab, f) => `${n === 1 ? '1 produto' : n + ' produtos'} · ${ab} em loja${f ? ' · ' + f : ''}`,
-    remove: 'Remover', confirmRemove: a => `Remover o albarán ${a} e todos os seus produtos?`,
+    remove: 'Remover', confirmRemove: a => `Remover o albarán ${a}? Os produtos dele saem da lista, menos os que também chegaram noutro albarán: esses ficam.`,
+    removedRes: (n, m) => `${n} removidos da lista. ${m === 1 ? '1 fica' : `${m} ficam`} porque também chegou noutro albarán.`,
     vazio: 'Ainda não há produtos.<br>Importe um relatório para começar.',
     semResultado: q => `Nenhum produto encontrado para “${q}”.`, semFiltro: 'Nada neste filtro.',
     gTit: { vencidos: 'Vencidos', hoje: 'Vencem hoje', sem7: 'Esta semana', sem30: 'Este mês',
@@ -1572,7 +1574,11 @@ function desenharFontes() {
   el.querySelectorAll('.src').forEach(d => d.querySelector('button').onclick = async () => {
     const a = d.dataset.a;
     if (!confirm(t.confirmRemove(a))) return;
-    if (await api(`api/relatorios/${encodeURIComponent(a)}`, { method: 'DELETE' })) await carregarTudo();
+    const r = await api(`api/relatorios/${encodeURIComponent(a)}`, { method: 'DELETE' });
+    if (!r) return;
+    await carregarTudo();
+    // itens que também vinham noutro albarán continuam na lista, agora por esse
+    if (r.passados) alert(t.removedRes(r.apagados, r.passados));
   });
 }
 

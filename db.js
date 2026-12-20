@@ -109,6 +109,31 @@ for (const [tabela, coluna] of [['lotes', 'vendido_por'], ['produtos', 'foto_por
   if (!db.prepare(`SELECT 1 FROM pragma_table_info(?) WHERE name = ?`).get(tabela, coluna))
     db.exec(`ALTER TABLE ${tabela} ADD COLUMN ${coluna} TEXT`);
 
+/* Todas as linhas de cada albarán, também as que a regra de repetidos
+   ignorou (lote_id NULL). Servem para apagar um albarán sem perder nada:
+   um item que também veio noutro albarán passa para esse, em vez de sumir.
+   lote_id = o item da lista que esta linha criou ou que passou a ser seu. */
+db.exec(`
+CREATE TABLE IF NOT EXISTS albaran_linhas (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  albaran   TEXT NOT NULL,
+  plu       TEXT,
+  produto   TEXT NOT NULL,
+  lote      TEXT,
+  caducidad TEXT,
+  cajas     TEXT,
+  unidades  TEXT,
+  estado    TEXT,
+  lote_id   INTEGER
+);
+CREATE INDEX IF NOT EXISTS i_linhas_alb ON albaran_linhas (albaran);
+CREATE INDEX IF NOT EXISTS i_linhas_plu ON albaran_linhas (plu, caducidad);
+`);
+// bases antigas: as linhas que já estão na lista passam a ter o seu registo
+if (!db.prepare(`SELECT 1 FROM albaran_linhas LIMIT 1`).get())
+  db.exec(`INSERT INTO albaran_linhas (albaran, plu, produto, lote, caducidad, cajas, unidades, estado, lote_id)
+    SELECT albaran, plu, produto, lote, caducidad, cajas, unidades, estado, id FROM lotes WHERE albaran IS NOT NULL ORDER BY id`);
+
 /* ── ordenação por validade ──────────────────────────────────────────────
    As datas estão em DD/MM/AAAA para serem lidas tal como vêm no albarán.
    Para ordenar e comparar converte-se para AAAA-MM-DD em SQL; os produtos
@@ -188,8 +213,19 @@ const q = {
       (SELECT COUNT(*) FROM lotes l WHERE l.albaran = r.albaran) AS n,
       (SELECT COUNT(*) FROM lotes l WHERE l.albaran = r.albaran AND l.vendido_em IS NULL) AS abertos
     FROM relatorios r ORDER BY r.importado_em DESC`),
-  apagarLotes: db.prepare(`DELETE FROM lotes WHERE albaran = ?`),
   apagarRel:   db.prepare(`DELETE FROM relatorios WHERE albaran = ?`),
+  linha: db.prepare(`INSERT INTO albaran_linhas (albaran, plu, produto, lote, caducidad, cajas, unidades, estado, lote_id)
+    VALUES (@albaran, @plu, @produto, @lote, @caducidad, @cajas, @unidades, @estado, @lote_id)`),
+  lotesDoAlb: db.prepare(`SELECT id, plu, caducidad FROM lotes WHERE albaran = ?`),
+  // uma linha de outro albarán que foi ignorada por este item já estar na lista
+  cobertura: db.prepare(`SELECT l.*, r.importado_em FROM albaran_linhas l JOIN relatorios r ON r.albaran = l.albaran
+    WHERE l.albaran <> ? AND l.lote_id IS NULL AND l.plu = ? AND IFNULL(l.caducidad, '') = IFNULL(?, '')
+    ORDER BY l.id LIMIT 1`),
+  passarLote: db.prepare(`UPDATE lotes SET albaran = @albaran, chave = @chave, produto = @produto, lote = @lote,
+    cajas = @cajas, unidades = @unidades, estado = @estado, importado_em = @importado_em WHERE id = @id`),
+  linhaDoLote: db.prepare(`UPDATE albaran_linhas SET lote_id = ? WHERE id = ?`),
+  apagarLote: db.prepare(`DELETE FROM lotes WHERE id = ?`),
+  apagarLinhas: db.prepare(`DELETE FROM albaran_linhas WHERE albaran = ?`),
 
   utilizadores: db.prepare(`SELECT id, nome, papel, criado_em, foto_em FROM utilizadores ORDER BY nome`),
   fotoUtilizador: db.prepare(`UPDATE utilizadores SET foto_em = ? WHERE id = ?`),   // não sobe a versão: a sessão fica
@@ -230,10 +266,16 @@ const importar = db.transaction((cab, itens, ficheiro, por) => {
     };
     linha.chave = [linha.albaran || '', linha.plu || '', linha.lote || ''].join('|');
     if (linha.plu) q.produto.run(linha.plu, linha.produto);   // a base de produtos regista sempre
+    const registo = { albaran: linha.albaran, plu: linha.plu, produto: linha.produto, lote: linha.lote,
+                      caducidad: linha.caducidad, cajas: linha.cajas, unidades: linha.unidades,
+                      estado: linha.estado, lote_id: null };
     if (q.existeLote.get(linha.chave)) atualizados++;
-    else if (linha.plu && q.naLista.get(linha.plu, linha.caducidad)) { ignorados++; continue; }
-    else novos++;
+    else if (linha.plu && q.naLista.get(linha.plu, linha.caducidad)) {
+      ignorados++; q.linha.run(registo); continue;           // fica registada, sem item na lista
+    } else novos++;
     q.inserirLote.run(linha);
+    registo.lote_id = q.existeLote.get(linha.chave).id;
+    q.linha.run(registo);
   }
   q.relatorio.run({ albaran: cab.albaran || null, proveedor: cab.proveedor || null,
                     fecha: cab.fecha || null, ficheiro: ficheiro || null, importado_em: agora,
@@ -281,10 +323,25 @@ const fundirProduto = db.transaction((de, para) => {
   return { nome: b.nome, foto };
 });
 
+/** Apaga um albarán (por exemplo, erro de conferência). Cada item dele que
+    também veio noutro albarán (lá foi ignorado por já estar na lista) passa
+    para esse outro, com o estado, a categoria e o comentário que tinha; os
+    outros são apagados. Devolve { apagados, passados }. */
 const apagarRelatorio = db.transaction(albaran => {
-  const n = q.apagarLotes.run(albaran).changes;
+  let apagados = 0, passados = 0;
+  for (const l of q.lotesDoAlb.all(albaran)) {
+    const c = l.plu ? q.cobertura.get(albaran, l.plu, l.caducidad) : null;
+    if (!c) { q.apagarLote.run(l.id); apagados++; continue; }
+    let chave = [c.albaran, c.plu || '', c.lote || ''].join('|');
+    if (q.existeLote.get(chave)) chave += `|${c.caducidad || ''}|${c.id}`;
+    q.passarLote.run({ id: l.id, albaran: c.albaran, chave, produto: c.produto, lote: c.lote, cajas: c.cajas,
+                       unidades: c.unidades, estado: c.estado || 'ok', importado_em: c.importado_em });
+    q.linhaDoLote.run(l.id, c.id);
+    passados++;
+  }
+  q.apagarLinhas.run(albaran);
   q.apagarRel.run(albaran);
-  return n;
+  return { apagados, passados };
 });
 
 module.exports = { db, q, importar, incluirManual, apagarRelatorio, apagarCategoria, fundirProduto, DIR, FOTOS, AVATARES };

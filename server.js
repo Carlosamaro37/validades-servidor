@@ -489,7 +489,7 @@ app.get('/api/relatorios', autenticado, (req, res) =>
   res.json({ relatorios: q.relatorios.all() }));
 
 app.delete('/api/relatorios/:albaran', soAdmin, (req, res) =>
-  res.json({ apagados: apagarRelatorio(req.params.albaran) }));
+  res.json(apagarRelatorio(req.params.albaran)));
 
 /* ── foto de cada utilizador (o círculo no cabeçalho) ─────────────────── */
 /* Cada um só muda a sua. Fica em dados/avatares/<id>.jpg|webp. */

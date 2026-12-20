@@ -67,6 +67,11 @@ com essa validade é ignorado (o resultado diz quantos); no botão +, o app
 avisa e não adiciona. O lote, as quantidades e o comentário não contam.
 Só se compara com o que ainda está na lista: o que já foi vendido não bloqueia.
 
+Cada albarán guarda todas as suas linhas, também as ignoradas. Assim, ao
+**apagar um albarán** (por exemplo, erro de conferência), um item que também
+veio noutro albarán **não some**: passa para esse outro, com o estado, a
+categoria e o comentário. Só sai da lista o que não veio em mais nenhum.
+
 ## Comentários
 
 Cada item da lista pode ter um comentário (botão **Comentar** no cartão), só
@@ -241,7 +246,7 @@ Tudo abaixo de `/api/` pede sessão, menos `login` e `sessao`.
 | POST | `/api/lotes/:id/repor` | desfaz |
 | POST | `/api/importar` | `{albaran, proveedor, fecha, itens[]}` (**admin**). O albarán é obrigatório; se já existe devolve `409 albaran_repetido` e não grava nada. Devolve `{novos, atualizados, ignorados}` |
 | GET | `/api/relatorios` | relatórios importados, com contagens |
-| DELETE | `/api/relatorios/:albaran` | apaga o relatório e os seus lotes (**admin**) |
+| DELETE | `/api/relatorios/:albaran` | apaga o relatório; os lotes que também vieram noutro albarán passam para esse, os outros são apagados. Devolve `{apagados, passados}` (**admin**) |
 | GET | `/api/utilizadores` | lista os utilizadores (**admin**) |
 | POST | `/api/utilizadores` | `{nome, senha, papel}` cria um (**admin**) |
 | PATCH | `/api/utilizadores/:id` | `{senha?, papel?}` (**admin**) |
