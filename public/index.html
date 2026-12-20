@@ -122,6 +122,17 @@ button{cursor:pointer;border:0;background:none}
 #dataDlg .chk input{width:20px;height:20px}
 #dataDlg .info{color:var(--bad)}
 #dataDlg #dtOrig{display:block;margin:12px auto 0}
+/* desconto: 25 % rosa, 50 % vermelho (vem depois das cores da validade para ganhar) */
+.it.d25{background:#fce7f3;border-color:#f9a8d4;border-left-color:#ec4899}
+.it.d50{background:#fecaca;border-color:#fca5a5;border-left-color:#dc2626}
+@media(prefers-color-scheme:dark){.it.d25{background:#3b1530;border-color:#6b2152;border-left-color:#ec4899}.it.d50{background:#4a1416;border-color:#7f1d1d;border-left-color:#ef4444}}
+.it .acoesIt .dscs{display:inline-flex;gap:5px}
+.it .acoesIt .dsc{border:1.5px solid var(--line);background:var(--bg);border-radius:999px;padding:5px 9px;font-size:12px;font-weight:700;color:var(--mut);font-variant-numeric:tabular-nums}
+.it .acoesIt .dsc25{border-color:#ec4899;color:#db2777}
+.it .acoesIt .dsc50{border-color:#dc2626;color:#dc2626}
+.it .acoesIt .dsc25[aria-pressed=true]{background:#ec4899;color:#fff}
+.it .acoesIt .dsc50[aria-pressed=true]{background:#dc2626;color:#fff}
+@media(prefers-color-scheme:dark){.it .acoesIt .dsc25{color:#f472b6}.it .acoesIt .dsc50{color:#f87171}}
 .it .qty{font-size:12px;color:var(--mut);margin-top:2px;white-space:nowrap}
 .it .out{margin-top:7px;border:1px solid var(--line);background:var(--bg);border-radius:9px;padding:7px 11px;font-size:13px;font-weight:600}
 mark{background:#fde68a;color:#3b2a00;border-radius:3px;padding:0 1px}

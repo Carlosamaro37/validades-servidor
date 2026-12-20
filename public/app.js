@@ -178,6 +178,8 @@ const I18N = {
     dateSave: 'Guardar', dateOrig: d => `Volver a ${d}`, dateErr: 'No se ha podido cambiar la caducidad.',
     dateDup: d => d ? `Ya está en la lista con caducidad ${d}.` : 'Ya está en la lista sin caducidad.',
     dateWas: (d, n, q) => `Antes ${d} · cambiada por ${n} · ${q}`,
+    dscAria: d => `Marcar descuento del ${d} %`, dscBy: (d, n, q) => `Descuento ${d} % · ${n} · ${q}`,
+    dscErr: 'No se ha podido marcar el descuento.',
     noExp: 'Sin caducidad', out: 'Vendido', outDone: p => `“${p}” marcado como vendido`, undo: 'Deshacer',
     qty: (cx, un) => [cx && `${cx} cj`, un && `${un} ud`].filter(Boolean).join(' · '),
     alb: 'Albarán', lot: 'Lote', fotoAria: p => `Foto de ${p}`,
@@ -322,6 +324,8 @@ const I18N = {
     dateSave: 'Salvar', dateOrig: d => `Voltar para ${d}`, dateErr: 'Não foi possível mudar a validade.',
     dateDup: d => d ? `Já está na lista com validade ${d}.` : 'Já está na lista sem validade.',
     dateWas: (d, n, q) => `Antes ${d} · mudada por ${n} · ${q}`,
+    dscAria: d => `Marcar desconto de ${d} %`, dscBy: (d, n, q) => `Desconto ${d} % · ${n} · ${q}`,
+    dscErr: 'Não foi possível marcar o desconto.',
     noExp: 'Sem validade', out: 'Vendido', outDone: p => `“${p}” marcado como vendido`, undo: 'Desfazer',
     qty: (cx, un) => [cx && `${cx} cx`, un && `${un} un`].filter(Boolean).join(' · '),
     alb: 'Albarán', lot: 'Lote', fotoAria: p => `Foto de ${p}`,
@@ -640,7 +644,7 @@ function desenhar() {
     }
     const n = dias(it), qt = t.qty(it.cajas, it.unidades);
     const fundo = it.foto ? ` style="background-image:url(${urlFoto(it.plu)})"` : '';
-    html += `<article class="it ${g}" data-id="${it.id}">
+    html += `<article class="it ${g}${it.desconto ? ` d${it.desconto}` : ''}" data-id="${it.id}">
       ${it.plu ? `<button class="foto${it.foto ? ' tem' : ''}"${fundo} data-plu="${esc(it.plu)}"
             aria-label="${esc(t.fotoAria(it.produto))}">${CAM}</button>` : ''}
       <div class="mid">
@@ -652,10 +656,13 @@ function desenhar() {
         ${n == null ? '' : `<div class="when">${esc(t.quando(n))}</div>`}
         ${it.caducidad_mudada ? `<div class="antes">${esc(t.dateWas(it.caducidad_original || t.noExp,
           it.caducidad_por || '', quandoCurto(it.caducidad_em)))}</div>` : ''}
+        ${it.desconto ? `<div class="antes">${esc(t.dscBy(it.desconto, it.desconto_por || '', quandoCurto(it.desconto_em)))}</div>` : ''}
         ${it.comentario ? `<button class="coment" aria-label="${esc(t.noteEdit)}">${realce(it.comentario)}<small>${
           esc(t.noteBy(it.comentario_por || '', quandoCurto(it.comentario_em)))}</small></button>` : ''}
         <div class="acoesIt">
           <button class="out">${esc(t.out)}</button>
+          <span class="dscs">${[25, 50].map(d => `<button class="dsc dsc${d}" data-d="${d}" aria-pressed="${it.desconto === d}"
+            aria-label="${esc(t.dscAria(d))}">${d}%</button>`).join('')}</span>
           ${it.plu ? botaoCategoria(it) : ''}
           ${it.comentario ? '' : `<button class="notaBtn">${BALAO}${esc(t.noteBtn)}</button>`}
           ${eAdmin() ? `<button class="delBtn">${esc(t.delBtn)}</button>` : ''}
@@ -675,6 +682,10 @@ function desenhar() {
     });
     const nota = ev => { const it = lotes.find(x => x.id === +el.dataset.id); if (it) abrirNota(it, ev.currentTarget); };
     el.querySelector('.coment')?.addEventListener('click', nota);
+    el.querySelectorAll('.dsc').forEach(b => b.onclick = () => {
+      const it = lotes.find(x => x.id === +el.dataset.id);
+      if (it) descontar(it, +b.dataset.d);
+    });
     el.querySelector('.date').onclick = ev => { const it = lotes.find(x => x.id === +el.dataset.id); if (it) abrirData(it, ev.currentTarget); };
     el.querySelector('.notaBtn')?.addEventListener('click', nota);
     el.querySelector('.out').onclick = async ev => {
@@ -804,6 +815,21 @@ function abrirNota(it, origem) {
   $('ntNao').onclick = fim;
   $('nota').onclick = e => { if (e.target === $('nota')) fim(); };
   document.addEventListener('keydown', tecla);
+}
+
+/* ───────────────────────── 8h. Desconto 25 % / 50 % ───────────────────── */
+/* Marca no cartão que o produto está com desconto: 25 % fica rosa, 50 %
+   vermelho. Tocar de novo no mesmo tira. Só visual: não muda regras. */
+
+async function descontar(it, d) {
+  const antes = { desconto: it.desconto, desconto_por: it.desconto_por, desconto_em: it.desconto_em };
+  const novo = it.desconto === d ? null : d;
+  Object.assign(it, { desconto: novo, desconto_por: novo && eu?.nome, desconto_em: novo && new Date().toISOString() });
+  desenhar();                                          // muda já a cor, sem esperar pela rede
+  const r = await api(`api/lotes/${it.id}/desconto`, json('PUT', { desconto: novo }));
+  if (r?.lote) Object.assign(it, { desconto: r.lote.desconto, desconto_por: r.lote.desconto_por, desconto_em: r.lote.desconto_em });
+  else { Object.assign(it, antes); comAviso(T().dscErr); }
+  desenhar();
 }
 
 /* ───────────────────────── 8g. Mudar a validade ───────────────────────── */

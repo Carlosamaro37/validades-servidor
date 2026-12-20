@@ -103,6 +103,13 @@ data original apaga esse registo. A regra de repetidos continua a valer: se o
 mesmo produto já está na lista com a nova data, a mudança não é aceite. Se o
 albarán do item for apagado e o item passar para outro, a data corrigida fica.
 
+## Desconto 25 % / 50 %
+
+Cada cartão tem os botões **25%** e **50%**: marcam que o produto está com
+desconto e mudam a cor do cartão (25 % rosa, 50 % vermelho). Tocar de novo no
+botão marcado tira o desconto. Qualquer utilizador marca; fica quem e quando
+(pequeno, em cinza). É só visual: não muda a validade, a ordem nem as regras.
+
 ## Fotos do Open Food Facts
 
 O [Open Food Facts](https://world.openfoodfacts.org) é uma base pública de
@@ -323,6 +330,7 @@ Tudo abaixo de `/api/` pede sessão, menos `login` e `sessao`.
 | POST | `/api/lotes/manual` | `{ean?, plu \| nome, caducidad?, lote?, cajas?, unidades?}` inclui um lote à mão; `409 ja_existe` se o mesmo produto com a mesma validade já está na lista |
 | PUT | `/api/lotes/:id/comentario` | `{texto}` grava o comentário do item (até 500 caracteres); vazio apaga |
 | PUT | `/api/lotes/:id/caducidad` | `{caducidad}` (DD/MM/AAAA ou null) muda a validade de um item da lista; 409 `ja_existe` se repetir |
+| PUT | `/api/lotes/:id/desconto` | `{desconto}` (25, 50 ou null) marca ou tira o desconto do item |
 
 O `:plu` é validado contra `^[A-Za-z0-9_-]{1,32}$` antes de tocar no disco, para
 que não se possa escrever fora da pasta das fotos.

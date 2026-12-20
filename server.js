@@ -219,6 +219,8 @@ const paraFora = l => ({
   caducidad_mudada: l.caducidad_em ? true : false,
   caducidad_original: l.caducidad_em ? l.caducidad_original : null,
   caducidad_por: l.caducidad_em ? l.caducidad_por : null, caducidad_em: l.caducidad_em || null,
+  desconto: l.desconto ? +l.desconto : null, desconto_por: l.desconto ? l.desconto_por : null,
+  desconto_em: l.desconto ? l.desconto_em : null,
   foto: l.foto ? true : false, foto_por: l.foto ? l.foto_por : null,
   foto_v: l.foto ? Date.parse(l.foto_em) || null : null,  // muda quando a foto muda: fura a cache
   categoria_id: l.categoria_id ?? null,
@@ -490,6 +492,16 @@ app.put('/api/lotes/:id/caducidad', autenticado, express.json({ limit: '1kb' }),
   q.mudarData.run({ id: l.id, caducidad: nova, original: volta ? null : original,
                     por: volta ? null : req.utilizador.nome, em: volta ? null : new Date().toISOString() });
   res.json({ ok: true, lote: paraFora(q.porId.get(l.id)) });
+});
+
+// desconto do item (25 ou 50; null tira). Qualquer utilizador; só muda a cor do cartão
+app.put('/api/lotes/:id/desconto', autenticado, express.json({ limit: '1kb' }), (req, res) => {
+  const d = req.body?.desconto == null ? null : +req.body.desconto;
+  if (d !== null && d !== 25 && d !== 50) return res.status(400).json({ erro: 'desconto_invalido' });
+  const r = d === null ? q.descontar.run(null, null, null, +req.params.id)
+    : q.descontar.run(String(d), req.utilizador.nome, new Date().toISOString(), +req.params.id);
+  if (!r.changes) return res.status(404).json({ erro: 'nao_encontrado' });
+  res.json({ ok: true, lote: paraFora(q.porId.get(+req.params.id)) });
 });
 
 app.post('/api/lotes/:id/repor', autenticado, (req, res) => {

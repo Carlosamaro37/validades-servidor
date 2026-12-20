@@ -107,7 +107,9 @@ for (const [tabela, coluna] of [['lotes', 'vendido_por'], ['produtos', 'foto_por
                                // comentário de controlo interno: não entra em nenhuma regra
                                ['lotes', 'comentario'], ['lotes', 'comentario_por'], ['lotes', 'comentario_em'],
                                // validade corrigida à mão: fica a original, quem e quando
-                               ['lotes', 'caducidad_original'], ['lotes', 'caducidad_por'], ['lotes', 'caducidad_em']])
+                               ['lotes', 'caducidad_original'], ['lotes', 'caducidad_por'], ['lotes', 'caducidad_em'],
+                               // desconto marcado no cartão (25 ou 50): só visual, não muda regras
+                               ['lotes', 'desconto'], ['lotes', 'desconto_por'], ['lotes', 'desconto_em']])
   if (!db.prepare(`SELECT 1 FROM pragma_table_info(?) WHERE name = ?`).get(tabela, coluna))
     db.exec(`ALTER TABLE ${tabela} ADD COLUMN ${coluna} TEXT`);
 
@@ -215,6 +217,7 @@ const q = {
     WHERE vendido_em IS NULL AND plu = ? AND IFNULL(caducidad, '') = IFNULL(?, '') AND id <> ? LIMIT 1`),
   mudarData: db.prepare(`UPDATE lotes SET caducidad = @caducidad, caducidad_original = @original,
     caducidad_por = @por, caducidad_em = @em WHERE id = @id AND vendido_em IS NULL`),
+  descontar: db.prepare(`UPDATE lotes SET desconto = ?, desconto_por = ?, desconto_em = ? WHERE id = ? AND vendido_em IS NULL`),
   comentar: db.prepare(`UPDATE lotes SET comentario = ?, comentario_por = ?, comentario_em = ? WHERE id = ?`),
   repor:   db.prepare(`UPDATE lotes SET vendido_em = NULL, vendido_por = NULL WHERE id = ?`),
 
