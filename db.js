@@ -15,7 +15,19 @@ const db = new Database(path.join(DIR, 'validades.db'));
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 
+const haviaCategorias = !!db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'categorias'`).get();
+
 db.exec(`
+/* Categorias (Refrigerados, Seco, …): criadas pelo administrador. O relatório
+   não diz a categoria, por isso ela fica no produto e vale para todos os
+   albaranes seguintes desse PLU. */
+CREATE TABLE IF NOT EXISTS categorias (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  nome      TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  cor       TEXT NOT NULL,
+  ordem     INTEGER NOT NULL DEFAULT 0,
+  criado_em TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS produtos (
   plu        TEXT PRIMARY KEY,
   nome       TEXT NOT NULL,
@@ -74,6 +86,16 @@ CREATE TABLE IF NOT EXISTS eans (
 /* Colunas acrescentadas depois da primeira versão: bases antigas recebem-nas
    aqui, sem perder nada. Guarda-se o nome, não o id, para o registo continuar
    legível mesmo que a conta seja apagada. */
+if (!db.prepare(`SELECT 1 FROM pragma_table_info('produtos') WHERE name = 'categoria_id'`).get())
+  db.exec(`ALTER TABLE produtos ADD COLUMN categoria_id INTEGER`);
+
+// só na primeira vez: as duas que chegam em cada albarán
+if (!haviaCategorias) {
+  const ins = db.prepare(`INSERT INTO categorias (nome, cor, ordem, criado_em) VALUES (?, ?, ?, ?)`);
+  ins.run('Refrigerados', 'azul', 1, new Date().toISOString());
+  ins.run('Seco', 'ambar', 2, new Date().toISOString());
+}
+
 for (const [tabela, coluna] of [['lotes', 'vendido_por'], ['produtos', 'foto_por'], ['utilizadores', 'foto_em'], ['relatorios', 'importado_por'], ['lotes', 'incluido_por']])
   if (!db.prepare(`SELECT 1 FROM pragma_table_info(?) WHERE name = ?`).get(tabela, coluna))
     db.exec(`ALTER TABLE ${tabela} ADD COLUMN ${coluna} TEXT`);
@@ -85,7 +107,8 @@ for (const [tabela, coluna] of [['lotes', 'vendido_por'], ['produtos', 'foto_por
 const ISO = `CASE WHEN caducidad LIKE '__/__/____'
   THEN substr(caducidad,7,4)||'-'||substr(caducidad,4,2)||'-'||substr(caducidad,1,2) END`;
 
-const SEL = `SELECT l.*, ${ISO} AS iso, p.foto AS foto, p.foto_em AS foto_em, p.foto_por AS foto_por
+const SEL = `SELECT l.*, ${ISO} AS iso, p.foto AS foto, p.foto_em AS foto_em, p.foto_por AS foto_por,
+             p.categoria_id AS categoria_id
              FROM lotes l LEFT JOIN produtos p ON p.plu = l.plu`;
 
 const q = {
@@ -105,7 +128,17 @@ const q = {
     ON CONFLICT (plu) DO UPDATE SET nome = excluded.nome`),
   porFoto: db.prepare(`UPDATE produtos SET foto = ?, foto_em = ?, foto_por = ? WHERE plu = ?`),
   umProduto: db.prepare(`SELECT * FROM produtos WHERE plu = ?`),
-  todosProdutos: db.prepare(`SELECT plu, nome, foto, foto_em FROM produtos ORDER BY nome`),
+  todosProdutos: db.prepare(`SELECT plu, nome, foto, foto_em, categoria_id FROM produtos ORDER BY nome`),
+
+  categorias: db.prepare(`SELECT id, nome, cor, ordem FROM categorias ORDER BY ordem, nome`),
+  umaCategoria: db.prepare(`SELECT * FROM categorias WHERE id = ?`),
+  categoriaPorNome: db.prepare(`SELECT * FROM categorias WHERE nome = ?`),
+  criarCategoria: db.prepare(`INSERT INTO categorias (nome, cor, ordem, criado_em)
+    VALUES (?, ?, (SELECT IFNULL(MAX(ordem), 0) + 1 FROM categorias), ?)`),
+  mudarCategoria: db.prepare(`UPDATE categorias SET nome = ?, cor = ? WHERE id = ?`),
+  soltarCategoria: db.prepare(`UPDATE produtos SET categoria_id = NULL WHERE categoria_id = ?`),
+  apagarCategoria: db.prepare(`DELETE FROM categorias WHERE id = ?`),
+  classificar: db.prepare(`UPDATE produtos SET categoria_id = ? WHERE plu = ?`),
 
   porEan: db.prepare(`SELECT e.ean, p.plu, p.nome, p.foto, p.foto_em
     FROM eans e JOIN produtos p ON p.plu = e.plu WHERE e.ean = ?`),
@@ -195,10 +228,17 @@ const incluirManual = db.transaction(d => {
   return r.lastInsertRowid;
 });
 
+/** Apagar uma categoria deixa os produtos dela sem categoria, não os apaga. */
+const apagarCategoria = db.transaction(id => {
+  const n = q.soltarCategoria.run(id).changes;
+  q.apagarCategoria.run(id);
+  return n;
+});
+
 const apagarRelatorio = db.transaction(albaran => {
   const n = q.apagarLotes.run(albaran).changes;
   q.apagarRel.run(albaran);
   return n;
 });
 
-module.exports = { db, q, importar, incluirManual, apagarRelatorio, DIR, FOTOS, AVATARES };
+module.exports = { db, q, importar, incluirManual, apagarRelatorio, apagarCategoria, DIR, FOTOS, AVATARES };

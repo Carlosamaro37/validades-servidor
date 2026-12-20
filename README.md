@@ -207,6 +207,11 @@ Tudo abaixo de `/api/` pede sessão, menos `login` e `sessao`.
 | GET | `/api/produtos/:plu/foto` | devolve a imagem |
 | DELETE | `/api/produtos/:plu/foto` | apaga a foto |
 | GET | `/api/caducados` | produtos que caducam sem sair |
+| GET | `/api/categorias` | lista as categorias |
+| POST | `/api/categorias` | `{nome, cor?}` cria uma (**admin**) |
+| PATCH | `/api/categorias/:id` | `{nome?, cor?}` (**admin**) |
+| DELETE | `/api/categorias/:id` | apaga; os produtos dela ficam sem categoria (**admin**) |
+| PUT | `/api/produtos/:plu/categoria` | `{categoria_id \| null}` classifica um produto |
 | GET | `/api/ean/:ean` | a que produto pertence um código de barras (`produto: null` se ainda não se conhece) |
 | GET | `/api/produtos?q=` | procura produtos por nome ou PLU, sem ligar a acentos |
 | POST | `/api/lotes/manual` | `{ean?, plu \| nome, caducidad?, lote?, cajas?, unidades?, forcar?}` inclui um lote à mão; `409 ja_existe` se o mesmo produto, validade e lote já está na lista |

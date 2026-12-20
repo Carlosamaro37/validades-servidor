@@ -5,7 +5,7 @@ const express = require('express');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { q, importar, incluirManual, apagarRelatorio, FOTOS, AVATARES } = require('./db');
+const { q, importar, incluirManual, apagarRelatorio, apagarCategoria, FOTOS, AVATARES } = require('./db');
 
 const PORTA = +(process.env.PORT || 3000);
 const SENHA = process.env.SENHA || '';
@@ -214,7 +214,8 @@ const paraFora = l => ({
   importado_em: l.importado_em, vendido_em: l.vendido_em, vendido_por: l.vendido_por,
   incluido_por: l.incluido_por,
   foto: l.foto ? true : false, foto_por: l.foto ? l.foto_por : null,
-  foto_v: l.foto ? Date.parse(l.foto_em) || null : null   // muda quando a foto muda: fura a cache
+  foto_v: l.foto ? Date.parse(l.foto_em) || null : null,  // muda quando a foto muda: fura a cache
+  categoria_id: l.categoria_id ?? null
 });
 
 app.get('/api/lotes', autenticado, (req, res) => {
@@ -234,7 +235,7 @@ app.post('/api/lotes/:id/vendido', autenticado, (req, res) => {
 
 const eanOk = e => /^\d{8,14}$/.test(e || '');
 const normal = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-const produtoFora = p => p && { plu: p.plu, nome: p.nome, foto: !!p.foto,
+const produtoFora = p => p && { plu: p.plu, nome: p.nome, foto: !!p.foto, categoria_id: p.categoria_id ?? null,
   foto_v: p.foto ? Date.parse(p.foto_em) || null : null };
 
 /** Data DD/MM/AAAA que existe mesmo (não 31/02). */
@@ -285,12 +286,67 @@ app.post('/api/lotes/manual', autenticado, express.json({ limit: '4kb' }), (req,
   const curto = (v, n) => v == null || String(v).trim() === '' ? null : String(v).trim().slice(0, n);
   const lote = curto(b.lote, 64);
 
+  // categoria escolhida ao incluir (opcional); null tira, ausente não mexe
+  if (b.categoria_id !== undefined) {
+    const cat = b.categoria_id === null ? null : q.umaCategoria.get(+b.categoria_id);
+    if (b.categoria_id !== null && !cat) return res.status(400).json({ erro: 'categoria_desconhecida' });
+    q.classificar.run(cat ? cat.id : null, produto.plu);
+  }
+
   const igual = q.manualIgual.get(produto.plu, caducidad, lote);
   if (igual && !b.forcar) return res.status(409).json({ erro: 'ja_existe', id: igual.id });
 
   const id = incluirManual({ ean, plu: produto.plu, produto: produto.nome, lote, caducidad,
     cajas: curto(b.cajas, 10), unidades: curto(b.unidades, 10), por: req.utilizador.nome });
   res.json({ ok: true, lote: paraFora(q.porId.get(id)) });
+});
+
+/* ── categorias ───────────────────────────────────────────────────────── */
+/* Criar, renomear e apagar: só o administrador. Classificar um produto:
+   qualquer utilizador. */
+
+const CORES = ['azul', 'ambar', 'verde', 'vermelho', 'roxo', 'cinza'];
+const nomeCategoria = n => String(n ?? '').trim().replace(/\s+/g, ' ').slice(0, 40);
+
+app.get('/api/categorias', autenticado, (req, res) =>
+  res.json({ categorias: q.categorias.all() }));
+
+app.post('/api/categorias', soAdmin, express.json({ limit: '1kb' }), (req, res) => {
+  const nome = nomeCategoria(req.body?.nome);
+  if (nome.length < 2) return res.status(400).json({ erro: 'nome_invalido' });
+  if (q.categoriaPorNome.get(nome)) return res.status(409).json({ erro: 'nome_em_uso' });
+  const usadas = q.categorias.all().map(c => c.cor);
+  const cor = CORES.includes(req.body?.cor) ? req.body.cor
+    : CORES.find(c => !usadas.includes(c)) || CORES[usadas.length % CORES.length];
+  const r = q.criarCategoria.run(nome, cor, new Date().toISOString());
+  res.json({ ok: true, categoria: q.umaCategoria.get(r.lastInsertRowid) });
+});
+
+app.patch('/api/categorias/:id', soAdmin, express.json({ limit: '1kb' }), (req, res) => {
+  const c = q.umaCategoria.get(+req.params.id);
+  if (!c) return res.status(404).json({ erro: 'nao_encontrado' });
+  const nome = req.body?.nome != null ? nomeCategoria(req.body.nome) : c.nome;
+  const cor = req.body?.cor != null ? req.body.cor : c.cor;
+  if (nome.length < 2) return res.status(400).json({ erro: 'nome_invalido' });
+  if (!CORES.includes(cor)) return res.status(400).json({ erro: 'cor_invalida' });
+  const outra = q.categoriaPorNome.get(nome);
+  if (outra && outra.id !== c.id) return res.status(409).json({ erro: 'nome_em_uso' });
+  q.mudarCategoria.run(nome, cor, c.id);
+  res.json({ ok: true, categoria: q.umaCategoria.get(c.id) });
+});
+
+app.delete('/api/categorias/:id', soAdmin, (req, res) => {
+  if (!q.umaCategoria.get(+req.params.id)) return res.status(404).json({ erro: 'nao_encontrado' });
+  res.json({ ok: true, produtos_soltos: apagarCategoria(+req.params.id) });
+});
+
+app.put('/api/produtos/:plu/categoria', autenticado, express.json({ limit: '1kb' }), (req, res) => {
+  const plu = pluSeguro(req.params.plu);
+  if (!plu || !q.umProduto.get(plu)) return res.status(404).json({ erro: 'produto_desconhecido' });
+  const id = req.body?.categoria_id;
+  if (id !== null && !q.umaCategoria.get(+id)) return res.status(400).json({ erro: 'categoria_desconhecida' });
+  q.classificar.run(id === null ? null : +id, plu);
+  res.json({ ok: true });
 });
 
 app.post('/api/lotes/:id/repor', autenticado, (req, res) => {
