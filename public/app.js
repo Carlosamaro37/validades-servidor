@@ -244,6 +244,12 @@ const I18N = {
     cAddEanPh: 'Escanea o escribe un EAN', cAddEan: 'Vincular', cEanAdded: 'EAN vinculado.',
     cEanOther: p => `Ese EAN ya es de «${p}». ¿Pasarlo a este producto?`, cEanMove: 'Pasar a este',
     cUnlink: e => `¿Desvincular el EAN ${e}?`, cUnlinkYes: 'Desvincular',
+    offFound: 'Foto encontrada en Open Food Facts', offUse: 'Se guardará con el producto.', offSkip: 'No usar',
+    offUseBtn: 'Usar esta foto', offNameHint: n => `Sugerencia de Open Food Facts: ${n}`,
+    offBtn: 'Buscar foto en Open Food Facts', offOk: 'Foto de Open Food Facts guardada.', offNone: 'Open Food Facts no tiene foto de este producto.',
+    offDown: 'Open Food Facts no responde. Prueba más tarde.',
+    offBulk: n => `Buscar fotos en Open Food Facts (${n} con EAN sin foto)`, offBulkRun: (f, n) => `Buscando… ${f} encontradas`,
+    offBulkDone: (f, n) => `Open Food Facts: ${f} fotos nuevas de ${n} productos buscados.`,
     cDel: 'Eliminar producto', cDelTitle: '¿Eliminar este producto de la base?',
     cDelText: (n, manual) => [n ? (n === 1 ? 'También sale de la lista 1 artículo.' : `También salen de la lista ${n} artículos.`) : '',
       'Se borran la foto y los EAN. El historial de vendidos se queda.',
@@ -377,6 +383,12 @@ const I18N = {
     cAddEanPh: 'Escaneie ou digite um EAN', cAddEan: 'Vincular', cEanAdded: 'EAN vinculado.',
     cEanOther: p => `Esse EAN já é de «${p}». Passar para este produto?`, cEanMove: 'Passar para este',
     cUnlink: e => `Desvincular o EAN ${e}?`, cUnlinkYes: 'Desvincular',
+    offFound: 'Foto encontrada no Open Food Facts', offUse: 'Vai ser guardada com o produto.', offSkip: 'Não usar',
+    offUseBtn: 'Usar esta foto', offNameHint: n => `Sugestão do Open Food Facts: ${n}`,
+    offBtn: 'Buscar foto no Open Food Facts', offOk: 'Foto do Open Food Facts guardada.', offNone: 'O Open Food Facts não tem foto deste produto.',
+    offDown: 'O Open Food Facts não responde. Tente mais tarde.',
+    offBulk: n => `Buscar fotos no Open Food Facts (${n} com EAN sem foto)`, offBulkRun: (f, n) => `Buscando… ${f} encontradas`,
+    offBulkDone: (f, n) => `Open Food Facts: ${f} fotos novas de ${n} produtos buscados.`,
     cDel: 'Eliminar produto', cDelTitle: 'Eliminar este produto da base?',
     cDelText: (n, manual) => [n ? (n === 1 ? 'Também sai da lista 1 item.' : `Também saem da lista ${n} itens.`) : '',
       'A foto e os EAN são apagados. O histórico de vendidos fica.',
@@ -797,6 +809,26 @@ async function carregarCatalogo() {
 $('cqScan').onclick = () => escanearPara(cod => {
   $('cq').value = cbusca = cod; cAberto = null; carregarCatalogo();
 });
+let offEmCurso = false;
+$('cOff').onclick = async () => {
+  const t = T();
+  offEmCurso = true; $('cOff').classList.add('hide');
+  let feitos = 0, achadas = 0;
+  try {
+    for (let i = 0; i < 50; i++) {                       // 20 por pedido; até 1000 de cada vez
+      $('cresumo').textContent = t.offBulkRun(achadas, feitos);
+      const r = await api('api/fotos-off', { method: 'POST' });
+      if (!r) break;
+      feitos += r.feitos; achadas += r.encontrados;
+      if (!r.restantes || !r.feitos) break;
+    }
+  } finally {
+    offEmCurso = false;
+    await carregarCatalogo();
+    const l = await api('api/lotes'); if (l) lotes = l.lotes;
+    $('cresumo').textContent = t.offBulkDone(achadas, feitos);
+  }
+};
 $('cq').oninput = () => {
   cbusca = $('cq').value.trim();
   clearTimeout(relogioCat); relogioCat = setTimeout(carregarCatalogo, 250);
@@ -809,6 +841,9 @@ function desenharCatalogo() {
     .map(([k, n]) => `<button data-f="${k}" aria-pressed="${cfiltro === k}">${esc(n)} <small>${c[k] ?? 0}</small></button>`).join('');
   $('cfiltros').querySelectorAll('button').forEach(b => b.onclick = () => { cfiltro = b.dataset.f; cAberto = null; carregarCatalogo(); });
   $('cresumo').textContent = t.cTotal(catalogo.total, catalogo.produtos.length);
+  const nOff = catalogo.contagem?.off ?? 0;
+  $('cOff').classList.toggle('hide', !eAdmin() || !nOff || offEmCurso);
+  if (!offEmCurso) $('cOff').textContent = t.offBulk(nOff);
   const data = iso => iso ? new Date(iso).toLocaleDateString(t.locale) : '';
   $('clista').innerHTML = catalogo.produtos.map(p => {
     const pv = pluVisivel(p.plu), cat = catDe(p.categoria_id);
@@ -857,6 +892,7 @@ function detalheProduto(p) {
     ${p.manual ? `<b style="font-size:13px;margin-top:4px">${esc(t.cFuseTitle)}</b><small>${esc(t.cFuseHint)}</small>
       <div class="linha"><input class="paraPlu" inputmode="numeric" maxlength="32" autocomplete="off" placeholder="${esc(t.cFusePh)}">
         <button class="btn fundir">${esc(t.cFuseBtn)}</button></div>` : ''}
+    ${!p.foto && p.eans.length ? `<button class="btn sec offFoto" style="justify-self:start">${esc(t.offBtn)}</button>` : ''}
     <div class="msg"></div>
     ${eAdmin() ? `<button class="btn sec apagarProd" style="color:var(--bad);justify-self:start;margin-top:4px">${esc(t.cDel)}</button>` : ''}
   </div>`;
@@ -884,6 +920,15 @@ function ligarDetalhe(el, p) {
     const ean = b.dataset.ean;
     if (!await confirmar({ titulo: t.cUnlink(ean), texto: '', sim: t.cUnlinkYes, produto: p.nome, detalhe: `EAN ${ean}` })) return;
     if (await api(`api/eans/${ean}`, { method: 'DELETE' })) carregarCatalogo();
+  });
+  el.querySelector('.offFoto')?.addEventListener('click', async ev => {
+    ev.currentTarget.disabled = true;
+    const r = await fotoDoOff(p.plu);
+    if (r !== 'ok') { ev.currentTarget.disabled = false; return msg(r === 'nenhuma' ? t.offNone : t.offDown); }
+    lotes.forEach(l => { if (l.plu === p.plu) { l.foto = true; l.foto_por = 'Open Food Facts'; } });
+    await carregarCatalogo();                            // redesenha: a mensagem vai para o cartão novo
+    const m = $('clista').querySelector(`.cprod[data-plu="${CSS.escape(p.plu)}"] .msg`);
+    if (m) { m.textContent = t.offOk; m.className = 'msg ok'; }
   });
   el.querySelector('.apagarProd')?.addEventListener('click', async ev => {
     const pv = pluVisivel(p.plu);
@@ -1102,7 +1147,7 @@ const podeAoVivo = () => !!(window.isSecureContext && navigator.mediaDevices?.ge
 
 function iniciarNovo() {
   definirFotoNova(null);
-  novo = { ean: null, produto: null, foto: null };
+  novo = { ean: null, produto: null, foto: null, off: null, usarOff: true };
   $('eanManual').value = ''; $('procuraQ').value = ''; $('nomeNovo').value = ''; $('pluNovo').value = '';
   $('procuraRes').innerHTML = '';
   limparDados();
@@ -1133,8 +1178,10 @@ function desenharNovo() {
     const pv = p.novo ? null : pluVisivel(p.plu);
     const sub = p.novo ? [t.newBadge, p.plu_novo && `PLU ${p.plu_novo}`, novo.ean && `EAN ${novo.ean}`].filter(Boolean).join(' · ')
                        : (pv ? pv.join(' ') : '');
-    // a foto escolhida agora (ainda por enviar) tem prioridade sobre a que o produto já tem
-    const img = urlFotoNova || (p.foto ? urlFoto(p.plu) : '');
+    // a foto escolhida agora (ainda por enviar) tem prioridade sobre a que o produto já tem;
+    // sem nenhuma, a do Open Food Facts (se houver e não for recusada)
+    const off = !urlFotoNova && !p.foto && novo.off?.imagem && novo.off.ean === novo.ean ? novo.off.imagem : null;
+    const img = urlFotoNova || (p.foto ? urlFoto(p.plu) : (off && novo.usarOff ? off : ''));
     $('prodEscolhido').innerHTML = `<div class="prod">
         <button type="button" class="fotoProd${img ? ' tem' : ''}"${img ? ` style="background-image:url(${img})"` : ''}
           aria-label="${esc(t.prodPhotoAria)}">${CAM}</button>
@@ -1144,7 +1191,12 @@ function desenharNovo() {
         <button type="button" class="btn sec" id="nfCam">${esc(t.prodPhotoCam)}</button>
         <button type="button" class="btn sec" id="nfGal">${esc(t.prodPhotoGal)}</button>
       </div>
-      ${novo.foto ? `<small class="notaFoto">${esc(p.foto ? t.prodPhotoNoteSwap : t.prodPhotoNoteNew)}</small>` : ''}`;
+      ${novo.foto ? `<small class="notaFoto">${esc(p.foto ? t.prodPhotoNoteSwap : t.prodPhotoNoteNew)}</small>` : ''}
+      ${off ? `<small class="notaFoto">${novo.usarOff
+          ? `${esc(t.offFound)}. ${esc(t.offUse)} <button type="button" class="linkBtn" id="offNao">${esc(t.offSkip)}</button>`
+          : `<button type="button" class="linkBtn" id="offSim">${esc(t.offUseBtn)}</button> · Open Food Facts`}</small>` : ''}`;
+    $('offNao')?.addEventListener('click', () => { novo.usarOff = false; desenharNovo(); });
+    $('offSim')?.addEventListener('click', () => { novo.usarOff = true; desenharNovo(); });
     $('prodEscolhido').querySelector('.trocar').onclick = () => {
       novo.produto = null; definirFotoNova(null); desenharNovo(); $('procuraQ').focus();
     };
@@ -1170,6 +1222,28 @@ $('novoFotoCam').onchange = $('novoFotoGal').onchange = async e => {
   definirFotoNova(blob);
   desenharNovo();
 };
+
+/* ── Open Food Facts: nome e foto sugeridos pelo EAN ── */
+
+async function consultarOffNovo(ean) {
+  const r = await fetch(`api/off/${ean}`, { credentials: 'same-origin' }).then(x => x.ok ? x.json() : null).catch(() => null);
+  if (novo.ean !== ean || !r?.produto) return;           // entretanto leu-se outro código
+  novo.off = { ean, ...r.produto };
+  // produto novo: sugere o nome (só se o campo ainda estiver vazio)
+  const sug = [r.produto.nome, r.produto.marca, r.produto.quantidade].filter(Boolean).join(' ');
+  if (!novo.produto && sug && !$('nomeNovo').value.trim()) {
+    $('nomeNovo').value = sug.slice(0, 120);
+    msgNovo('criarMsg', T().offNameHint(sug), true);
+  }
+  desenharNovo();
+}
+
+/** Pede ao servidor a foto do Open Food Facts para o produto: 'ok' | 'nenhuma' | 'erro'. */
+async function fotoDoOff(plu, ean) {
+  const r = await pedidoUser(`api/produtos/${encodeURIComponent(plu)}/foto-off`, json('POST', ean ? { ean } : {}));
+  if (r.ok) { versaoFoto[plu] = r.foto_v; return 'ok'; }
+  return r.erro === 'sem_foto_off' || r.erro === 'sem_ean' ? 'nenhuma' : 'erro';
+}
 
 /** Envia a foto do produto. Devolve true se ficou guardada. */
 async function enviarFotoProduto(plu, blob) {
@@ -1385,8 +1459,9 @@ async function usarCodigo(cod, digitado) {
   if (!/^\d{8,14}$/.test(cod) || (digitado && !eanValido(cod))) return msgNovo('eanMsg', t.eanBad);
   $('eanManual').value = cod;
   // código diferente = outro produto: não aproveitar a data, lote ou foto do anterior
-  if (cod !== novo.ean) { limparDados(); definirFotoNova(null); }
+  if (cod !== novo.ean) { limparDados(); definirFotoNova(null); novo.off = null; novo.usarOff = true; }
   novo.ean = cod;
+  consultarOffNovo(cod);                                // em paralelo: nome e foto sugeridos
   const r = await api(`api/ean/${cod}`);
   if (!r) return;
   if (r.produto) {
@@ -1472,7 +1547,9 @@ $('passoDados').onsubmit = async e => {
   }
   if (r.erro) return msgNovo('novoMsg', t.addErr[r.erro] || t.errNet);
   // só agora o produto novo existe no servidor e tem plu: a foto vai a seguir
-  const fotoOk = novo.foto ? await enviarFotoProduto(r.lote.plu, novo.foto) : true;
+  const usarOff = !novo.foto && !p.foto && novo.usarOff && novo.off?.imagem && novo.off.ean === novo.ean;
+  const fotoOk = novo.foto ? await enviarFotoProduto(r.lote.plu, novo.foto)
+    : usarOff ? await fotoDoOff(r.lote.plu, novo.ean).then(x => x === 'ok') : true;
   iniciarNovo();
   const l = await api('api/lotes');                    // a lista vem ordenada pela validade
   if (l) lotes = l.lotes;

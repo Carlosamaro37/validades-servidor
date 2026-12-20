@@ -94,6 +94,26 @@ para controlo interno: qualquer utilizador escreve, troca ou apaga, e fica
 quem escreveu e quando. Não muda a validade, a ordem nem a regra de repetidos;
 entra só na pesquisa e aparece também no histórico de vendidos.
 
+## Fotos do Open Food Facts
+
+O [Open Food Facts](https://world.openfoodfacts.org) é uma base pública de
+produtos: pelo **EAN** dá nome, marca e foto. Serve sobretudo para produtos de
+marca (os frescos e os de marca própria quase nunca lá estão).
+
+- No **+**, ao ler um código: se o produto é novo, o nome vem sugerido; se não
+  tem foto, aparece a do Open Food Facts e fica guardada com o produto (com
+  **No usar** para recusar).
+- Em **Productos**, no painel **Editar** de um produto com EAN e sem foto:
+  **Buscar foto en Open Food Facts**.
+- O administrador tem **Buscar fotos en Open Food Facts** para todos os
+  produtos com EAN e sem foto de uma vez (aos poucos, para não sobrecarregar o
+  serviço; um produto sem resultado só se volta a tentar passadas 24 h).
+
+A foto é copiada para o servidor, como as tiradas com o telemóvel, e fica com o
+crédito "Open Food Facts" (licença CC BY-SA). Ao Open Food Facts só se envia o
+EAN. O servidor precisa de acesso à internet para isto; sem ele, o resto do app
+funciona igual.
+
 ## Categorias
 
 Cada albarán traz refrigerados e secos misturados, e o relatório não diz qual
@@ -277,6 +297,9 @@ Tudo abaixo de `/api/` pede sessão, menos `login` e `sessao`.
 | GET | `/api/catalogo?q=&f=` | a base de produtos, com EAN, foto, categoria e entradas; `f` = todos, sem_foto, sem_ean, sem_cat, manuais |
 | POST | `/api/produtos/:plu/ean` | `{ean, forcar?}` liga um EAN ao produto; `409 ean_de_outro` se já é de outro |
 | DELETE | `/api/produtos/:plu` | elimina um produto da base (cadastro errado): saem o produto, os EAN, a foto e os itens que ainda estão na lista; o histórico de vendidos fica (**admin**) |
+| GET | `/api/off/:ean` | o que o Open Food Facts sabe do EAN: `{produto: {nome, marca, quantidade, imagem} \| null}` |
+| POST | `/api/produtos/:plu/foto-off` | `{ean?}` guarda a foto do Open Food Facts no produto (pelo EAN dado ou pelos do produto) |
+| POST | `/api/fotos-off` | em lote: até 20 produtos com EAN e sem foto por pedido; devolve `{feitos, encontrados, restantes}` (**admin**) |
 | DELETE | `/api/eans/:ean` | desliga um EAN (**admin**) |
 | POST | `/api/produtos/:plu/fundir` | `{para}` junta um produto criado à mão ao PLU verdadeiro |
 | GET | `/api/categorias` | lista as categorias |

@@ -347,12 +347,13 @@ app.get('/api/catalogo', autenticado, (req, res) => {
   const filtros = {
     todos: () => true, sem_foto: p => !p.foto, sem_ean: p => !p.eans.length,
     sem_cat: p => p.categoria_id == null, manuais: p => p.manual };
+  const nOff = todos.filter(p => !p.foto && p.eans.length).length;   // candidatos a foto do Open Food Facts
   const contagem = Object.fromEntries(Object.entries(filtros).map(([k, f]) => [k, todos.filter(f).length]));
   const termos = normal(req.query.q).split(/\s+/).filter(Boolean).map(semZeros);
   const f = filtros[req.query.f] || filtros.todos;
   const lista = todos.filter(f)
     .filter(p => termos.every(t => normal(`${p.nome} ${p.plu} ${comEans(p.eans)}`).includes(t)));
-  res.json({ contagem, total: lista.length, produtos: lista.slice(0, 300) });
+  res.json({ contagem: { ...contagem, off: nOff }, total: lista.length, produtos: lista.slice(0, 300) });
 });
 
 // ligar um EAN a um produto (qualquer utilizador; é o mesmo que o botão + faz)
@@ -563,6 +564,104 @@ app.put('/api/produtos/:plu/foto', autenticado,
     q.porFoto.run(nome, new Date().toISOString(), req.utilizador.nome, plu);
     res.json({ ok: true });
   });
+
+/* ── Open Food Facts ─────────────────────────────────────────────────────
+   Base pública de produtos (https://world.openfoodfacts.org): pelo EAN dá
+   nome, marca e foto. Serve para produtos de marca; os frescos e os de
+   marca própria quase nunca lá estão. As fotos têm licença CC BY-SA:
+   guardam-se com o crédito "Open Food Facts". Uma cópia fica no servidor,
+   como as tiradas com o telemóvel; o app não depende do site deles.
+   Só se envia o EAN; o pedido identifica-se com um nome genérico. */
+
+const OFF_UA = 'ValidadesApp/1.0';
+const OFF_IMG = /^https:\/\/(images|static)\.openfoodfacts\.org\//;
+const offCache = new Map();                    // ean -> { em, dados } (6 h; também os não encontrados)
+
+async function consultarOFF(ean) {
+  const c = offCache.get(ean);
+  if (c && Date.now() - c.em < 6 * 3600e3) return c.dados;
+  const campos = 'product_name,product_name_es,brands,quantity,image_front_url,selected_images';
+  const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${ean}.json?fields=${campos}`,
+    { headers: { 'User-Agent': OFF_UA }, signal: AbortSignal.timeout(8000) });
+  if (!r.ok && r.status !== 404) throw new Error(`off_${r.status}`);
+  const j = await r.json().catch(() => ({}));
+  let dados = null;
+  if (j.status === 1 && j.product) {
+    const p = j.product, f = p.selected_images?.front?.display || {};
+    const img = [f.es, f.ca, p.image_front_url, ...Object.values(f)].find(u => OFF_IMG.test(u || '')) || null;
+    dados = {
+      nome: String(p.product_name_es || p.product_name || '').trim().slice(0, 200) || null,
+      marca: String(p.brands || '').split(',')[0].trim().slice(0, 80) || null,
+      quantidade: String(p.quantity || '').trim().slice(0, 40) || null,
+      imagem: img
+    };
+  }
+  offCache.set(ean, { em: Date.now(), dados });
+  return dados;
+}
+
+/** Descarrega a foto do Open Food Facts e guarda-a como foto do produto. */
+async function guardarFotoOFF(plu, url) {
+  if (!OFF_IMG.test(url)) throw new Error('url');
+  const r = await fetch(url, { headers: { 'User-Agent': OFF_UA }, signal: AbortSignal.timeout(10000) });
+  const tipo = (r.headers.get('content-type') || '').split(';')[0];
+  if (!r.ok || !['image/jpeg', 'image/webp'].includes(tipo)) throw new Error('imagem');
+  const buf = Buffer.from(await r.arrayBuffer());
+  if (!buf.length || buf.length > 3 * 1024 * 1024) throw new Error('imagem');
+  const ext = tipo === 'image/webp' ? 'webp' : 'jpg', nome = `${plu}.${ext}`;
+  fs.writeFileSync(path.join(FOTOS, nome), buf);
+  for (const outro of ['jpg', 'webp']) if (outro !== ext) fs.rmSync(path.join(FOTOS, `${plu}.${outro}`), { force: true });
+  const em = new Date().toISOString();
+  q.porFoto.run(nome, em, 'Open Food Facts', plu);
+  return Date.parse(em);
+}
+
+// o que o Open Food Facts sabe de um EAN (sem gravar nada)
+app.get('/api/off/:ean', autenticado, async (req, res) => {
+  const ean = String(req.params.ean);
+  if (!eanOk(ean)) return res.status(400).json({ erro: 'ean_invalido' });
+  try { res.json({ produto: await consultarOFF(ean) }); }
+  catch (e) { res.status(502).json({ erro: 'off_indisponivel' }); }
+});
+
+// pôr a foto do Open Food Facts num produto (pelo EAN dado ou pelos que o produto tem)
+app.post('/api/produtos/:plu/foto-off', autenticado, express.json({ limit: '1kb' }), async (req, res) => {
+  const plu = pluSeguro(req.params.plu);
+  if (!plu || !q.umProduto.get(plu)) return res.status(404).json({ erro: 'produto_desconhecido' });
+  const dado = String(req.body?.ean || '');
+  const eans = eanOk(dado) ? [dado] : q.eansDoProduto.all(plu).map(e => e.ean);
+  if (!eans.length) return res.status(400).json({ erro: 'sem_ean' });
+  try {
+    for (const ean of eans) {
+      const d = await consultarOFF(ean);
+      if (d?.imagem) return res.json({ ok: true, foto_v: await guardarFotoOFF(plu, d.imagem), ean });
+    }
+    res.status(404).json({ erro: 'sem_foto_off' });
+  } catch (e) { res.status(502).json({ erro: 'off_indisponivel' }); }
+});
+
+/* Em lote (só administrador): os produtos sem foto que têm EAN, uns poucos
+   por pedido e com pausa, para não sobrecarregar o Open Food Facts (o app
+   chama de novo enquanto houver restantes). Um EAN já tentado não se repete
+   durante 24 h. */
+const offTentado = new Map();                  // plu -> quando
+app.post('/api/fotos-off', soAdmin, async (req, res) => {
+  const agora = Date.now();
+  const todos = q.semFotoComEan.all().filter(p => !(agora - (offTentado.get(p.plu) || 0) < 24 * 3600e3));
+  const lote = todos.slice(0, 20);
+  let encontrados = 0;
+  try {
+    for (const p of lote) {
+      offTentado.set(p.plu, Date.now());
+      for (const ean of p.eans.split(' ')) {
+        const d = await consultarOFF(ean);
+        if (d?.imagem) { await guardarFotoOFF(p.plu, d.imagem).then(() => encontrados++, () => {}); break; }
+      }
+      await new Promise(r => setTimeout(r, 400));
+    }
+  } catch (e) { return res.status(502).json({ erro: 'off_indisponivel', encontrados }); }
+  res.json({ feitos: lote.length, encontrados, restantes: todos.length - lote.length });
+});
 
 app.get('/api/produtos/:plu/foto', autenticado, (req, res) => {
   const plu = pluSeguro(req.params.plu);

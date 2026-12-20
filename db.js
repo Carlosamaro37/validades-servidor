@@ -184,6 +184,9 @@ const q = {
   soltarCategoria: db.prepare(`UPDATE produtos SET categoria_id = NULL WHERE categoria_id = ?`),
   apagarCategoria: db.prepare(`DELETE FROM categorias WHERE id = ?`),
   classificar: db.prepare(`UPDATE produtos SET categoria_id = ? WHERE plu = ?`),
+  // produtos sem foto que têm EAN: candidatos a foto do Open Food Facts
+  semFotoComEan: db.prepare(`SELECT p.plu, (SELECT group_concat(e.ean, ' ') FROM eans e WHERE e.plu = p.plu) AS eans
+    FROM produtos p WHERE p.foto IS NULL AND EXISTS (SELECT 1 FROM eans e WHERE e.plu = p.plu) ORDER BY p.nome`),
   mapaCategorias: db.prepare(`SELECT plu, categoria_id FROM produtos WHERE categoria_id IS NOT NULL`),
 
   porEan: db.prepare(`SELECT e.ean, p.plu, p.nome, p.foto, p.foto_em, p.categoria_id
