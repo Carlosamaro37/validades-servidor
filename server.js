@@ -251,11 +251,21 @@ app.post('/api/importar', soAdmin, express.json({ limit: '4mb' }), (req, res) =>
                  caducidad: /^\d{2}\/\d{2}\/\d{4}$/.test(i.caducidad || '') ? i.caducidad : null,
                  cajas: i.cajas, unidades: i.unidades, estado: i.estado }));
   if (!limpos.length) return res.status(400).json({ erro: 'sem_itens' });
-  const r = importar({ albaran: albaran ? String(albaran).slice(0, 32) : null,
-                       proveedor: proveedor ? String(proveedor).slice(0, 120) : null,
-                       fecha: fecha ? String(fecha).slice(0, 10) : null },
-                     limpos, ficheiro ? String(ficheiro).slice(0, 200) : null);
-  res.json({ ...r, albaran: albaran || null });
+  // o albarán é o que identifica o relatório: sem ele não há como evitar repetidos
+  const alb = String(albaran ?? '').trim().slice(0, 32);
+  if (!alb) return res.status(400).json({ erro: 'sem_albaran' });
+  let r;
+  try {
+    r = importar({ albaran: alb,
+                   proveedor: proveedor ? String(proveedor).slice(0, 120) : null,
+                   fecha: fecha ? String(fecha).slice(0, 10) : null },
+                 limpos, ficheiro ? String(ficheiro).slice(0, 200) : null, req.utilizador.nome);
+  } catch (e) {
+    if (e.codigo !== 'albaran_repetido') throw e;
+    return res.status(409).json({ erro: 'albaran_repetido', albaran: alb,
+      importado_em: e.existente.importado_em, importado_por: e.existente.importado_por });
+  }
+  res.json({ ...r, albaran: alb });
 });
 
 app.get('/api/relatorios', autenticado, (req, res) =>

@@ -159,7 +159,7 @@ Tudo abaixo de `/api/` pede sessão, menos `login` e `sessao`.
 | GET | `/api/lotes?vendidos=1` | os últimos 300 vendidos, com `vendido_por` (tela **Vendidos**, **admin**) |
 | POST | `/api/lotes/:id/vendido` | marca como vendido |
 | POST | `/api/lotes/:id/repor` | desfaz |
-| POST | `/api/importar` | `{albaran, proveedor, fecha, itens[]}` (**admin**) |
+| POST | `/api/importar` | `{albaran, proveedor, fecha, itens[]}` (**admin**). O albarán é obrigatório; se já existe devolve `409 albaran_repetido` e não grava nada |
 | GET | `/api/relatorios` | relatórios importados, com contagens |
 | DELETE | `/api/relatorios/:albaran` | apaga o relatório e os seus lotes (**admin**) |
 | GET | `/api/utilizadores` | lista os utilizadores (**admin**) |

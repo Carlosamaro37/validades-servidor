@@ -63,7 +63,7 @@ CREATE INDEX IF NOT EXISTS i_lotes_plu     ON lotes (plu);
 /* Colunas acrescentadas depois da primeira versão: bases antigas recebem-nas
    aqui, sem perder nada. Guarda-se o nome, não o id, para o registo continuar
    legível mesmo que a conta seja apagada. */
-for (const [tabela, coluna] of [['lotes', 'vendido_por'], ['produtos', 'foto_por'], ['utilizadores', 'foto_em']])
+for (const [tabela, coluna] of [['lotes', 'vendido_por'], ['produtos', 'foto_por'], ['utilizadores', 'foto_em'], ['relatorios', 'importado_por']])
   if (!db.prepare(`SELECT 1 FROM pragma_table_info(?) WHERE name = ?`).get(tabela, coluna))
     db.exec(`ALTER TABLE ${tabela} ADD COLUMN ${coluna} TEXT`);
 
@@ -98,10 +98,10 @@ const q = {
   vender:  db.prepare(`UPDATE lotes SET vendido_em = ?, vendido_por = ? WHERE id = ? AND vendido_em IS NULL`),
   repor:   db.prepare(`UPDATE lotes SET vendido_em = NULL, vendido_por = NULL WHERE id = ?`),
 
-  relatorio: db.prepare(`INSERT INTO relatorios (albaran, proveedor, fecha, ficheiro, importado_em)
-    VALUES (@albaran, @proveedor, @fecha, @ficheiro, @importado_em)
-    ON CONFLICT (albaran) DO UPDATE SET
-      proveedor = excluded.proveedor, fecha = excluded.fecha, importado_em = excluded.importado_em`),
+  // sem ON CONFLICT: um albarán repetido tem de falhar, não atualizar o que já existe
+  relatorio: db.prepare(`INSERT INTO relatorios (albaran, proveedor, fecha, ficheiro, importado_em, importado_por)
+    VALUES (@albaran, @proveedor, @fecha, @ficheiro, @importado_em, @importado_por)`),
+  umRelatorio: db.prepare(`SELECT * FROM relatorios WHERE albaran = ?`),
   relatorios: db.prepare(`SELECT r.*,
       (SELECT COUNT(*) FROM lotes l WHERE l.albaran = r.albaran) AS n,
       (SELECT COUNT(*) FROM lotes l WHERE l.albaran = r.albaran AND l.vendido_em IS NULL) AS abertos
@@ -127,8 +127,14 @@ const q = {
     WHERE vendido_em IS NULL AND ${ISO} < date('now') GROUP BY plu ORDER BY n DESC LIMIT 50`)
 };
 
-/** Guarda um relatório inteiro numa só transação. */
-const importar = db.transaction((cab, itens, ficheiro) => {
+/** Guarda um relatório inteiro numa só transação. O número do albarán
+    identifica o relatório: se já existe, nada é gravado e lança um erro
+    com codigo 'albaran_repetido' e o registo que já lá está. A verificação
+    fica dentro da transação para que dois envios ao mesmo tempo não passem
+    os dois. */
+const importar = db.transaction((cab, itens, ficheiro, por) => {
+  const existente = q.umRelatorio.get(cab.albaran);
+  if (existente) throw Object.assign(new Error('albaran_repetido'), { codigo: 'albaran_repetido', existente });
   const agora = new Date().toISOString();
   let novos = 0, atualizados = 0;
   for (const it of itens) {
@@ -146,7 +152,8 @@ const importar = db.transaction((cab, itens, ficheiro) => {
     if (linha.plu) q.produto.run(linha.plu, linha.produto);
   }
   q.relatorio.run({ albaran: cab.albaran || null, proveedor: cab.proveedor || null,
-                    fecha: cab.fecha || null, ficheiro: ficheiro || null, importado_em: agora });
+                    fecha: cab.fecha || null, ficheiro: ficheiro || null, importado_em: agora,
+                    importado_por: por || null });
   return { novos, atualizados };
 });
 

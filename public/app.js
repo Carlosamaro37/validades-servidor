@@ -170,10 +170,13 @@ const I18N = {
     noExp: 'Sin caducidad', out: 'Vendido', outDone: p => `“${p}” marcado como vendido`, undo: 'Deshacer',
     qty: (cx, un) => [cx && `${cx} cj`, un && `${un} ud`].filter(Boolean).join(' · '),
     alb: 'Albarán', lot: 'Lote', fotoAria: p => `Foto de ${p}`,
-    resTitle: 'Informe importado', resNew: n => `${n} productos nuevos`, resUpd: n => `${n} actualizados`,
+    resTitle: 'Resultado de la importación', resNew: n => `${n} productos nuevos`, resUpd: n => `${n} actualizados`,
     resAlb: a => `Albarán ${a}`,
     errLines: 'No se ha reconocido ningún producto en este archivo. ¿Es un informe de la app de revisión?',
     errRead: 'No se ha podido leer el archivo.', errNet: 'No se ha podido guardar en el servidor.',
+    errDup: (a, d, p) => `El albarán ${a} ya se importó${d ? ' el ' + d : ''}${p ? ' por ' + p : ''}. ` +
+      'No se ha guardado de nuevo. Si necesitas sustituirlo, quita primero el informe de la lista de abajo.',
+    errNoAlb: 'No se ha encontrado el número de albarán en el archivo, así que no se puede comprobar si está repetido.',
     errFoto: 'No se ha podido guardar la foto.',
     photoCam: 'Cambiar con la cámara', photoGal: 'Elegir de la galería', photoDel: 'Eliminar foto',
     cancel: 'Cancelar', confirmDelPhoto: p => `¿Eliminar la foto de “${p}”?`,
@@ -223,10 +226,13 @@ const I18N = {
     noExp: 'Sem validade', out: 'Vendido', outDone: p => `“${p}” marcado como vendido`, undo: 'Desfazer',
     qty: (cx, un) => [cx && `${cx} cx`, un && `${un} un`].filter(Boolean).join(' · '),
     alb: 'Albarán', lot: 'Lote', fotoAria: p => `Foto de ${p}`,
-    resTitle: 'Relatório importado', resNew: n => `${n} produtos novos`, resUpd: n => `${n} atualizados`,
+    resTitle: 'Resultado da importação', resNew: n => `${n} produtos novos`, resUpd: n => `${n} atualizados`,
     resAlb: a => `Albarán ${a}`,
     errLines: 'Nenhum produto foi reconhecido neste ficheiro. É um relatório da app de conferência?',
     errRead: 'Não foi possível ler o ficheiro.', errNet: 'Não foi possível guardar no servidor.',
+    errDup: (a, d, p) => `O albarán ${a} já foi importado${d ? ' em ' + d : ''}${p ? ' por ' + p : ''}. ` +
+      'Não foi guardado de novo. Se precisar de o substituir, remova primeiro o relatório da lista abaixo.',
+    errNoAlb: 'Não foi encontrado o número do albarán no ficheiro, por isso não dá para verificar se está repetido.',
     errFoto: 'Não foi possível guardar a foto.',
     photoCam: 'Trocar com a câmera', photoGal: 'Escolher da galeria', photoDel: 'Eliminar foto',
     cancel: 'Cancelar', confirmDelPhoto: p => `Eliminar a foto de “${p}”?`,
@@ -614,16 +620,22 @@ async function importar(ficheiros) {
       try {
         lido = /\.json$/i.test(f.name) ? lerJSON(await f.text()) : await lerRelatorio(f);
       } catch (e) {
-        linhas.push(`${esc(f.name)}: ${e.message === 'SEM_LINHAS' ? t.errLines : t.errRead}`);
+        linhas.push(`<span class="bad">${esc(f.name)}: ${esc(e.message === 'SEM_LINHAS' ? t.errLines : t.errRead)}</span>`);
         continue;
       }
       $('pick').textContent = t.sending;
-      const r = await api('api/importar', { method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...lido, ficheiro: f.name }) });
-      linhas.push(!r ? `${esc(f.name)}: ${t.errNet}`
-        : `${r.albaran ? t.resAlb(r.albaran) : esc(f.name)}: ${t.resNew(r.novos)}` +
+      const r = await pedidoUser('api/importar',
+        json('POST', { ...lido, ficheiro: f.name }));
+      if (r.erro === 'albaran_repetido') {
+        const quando = r.importado_em ? new Date(r.importado_em).toLocaleString(t.locale,
+          { dateStyle: 'short', timeStyle: 'short' }) : '';
+        linhas.push(`<span class="bad">${esc(f.name)}: ${esc(t.errDup(r.albaran, quando, r.importado_por))}</span>`);
+      } else if (r.erro) {
+        linhas.push(`<span class="bad">${esc(f.name)}: ${esc(r.erro === 'sem_albaran' ? t.errNoAlb : t.errNet)}</span>`);
+      } else {
+        linhas.push(`${t.resAlb(esc(r.albaran))}: ${t.resNew(r.novos)}` +
           (r.atualizados ? `, ${t.resUpd(r.atualizados)}` : ''));
+      }
     }
     res.innerHTML = `<h3>${esc(t.resTitle)}</h3>` + linhas.map(l => `<div>${l}</div>`).join('');
     res.classList.remove('hide');
