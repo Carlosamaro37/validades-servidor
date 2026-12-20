@@ -349,12 +349,12 @@ function aplicarIdioma() {
 }
 
 function mostrar(nome) {
-  if (nome === 'importar' && !eAdmin()) nome = 'lista';
+  if ((nome === 'importar' || nome === 'vendidos') && !eAdmin()) nome = 'lista';
   ecra = nome;
   for (const e of ['lista', 'importar', 'utilizadores', 'vendidos']) $(e).classList.toggle('hide', nome !== e);
   $('back').classList.toggle('hide', nome === 'lista');
   $('users').classList.toggle('hide', !eu || nome === 'utilizadores');
-  $('imp').classList.toggle('hide', !eAdmin());
+  $('fab').classList.toggle('hide', !eAdmin());
   $('title').textContent = { lista: T().appTitle, importar: T().importTitle, utilizadores: T().accountTitle, vendidos: T().soldTitle }[nome];
   redesenhar();
   if (nome === 'vendidos') carregarVendidos();

@@ -216,6 +216,8 @@ const paraFora = l => ({
 
 app.get('/api/lotes', autenticado, (req, res) => {
   const vendidos = req.query.vendidos === '1';
+  // o histórico (quem marcou o quê) é só para o administrador
+  if (vendidos && req.utilizador.papel !== 'admin') return res.status(403).json({ erro: 'sem_permissao' });
   res.json({ lotes: (vendidos ? q.vendidos : q.abertos).all().map(paraFora) });
 });
 

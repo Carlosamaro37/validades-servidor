@@ -46,10 +46,10 @@ as outras.
 
 Cada pessoa entra com o seu utilizador e palavra-passe. Há dois papéis:
 
-| Papel | Ver e marcar vendidos | Importar relatórios | Apagar relatórios | Gerir utilizadores |
-|---|---|---|---|---|
-| Administrador | sim | sim | sim | sim |
-| Estoquista | sim | não | não | não |
+| Papel | Ver e marcar vendidos | Histórico de vendidos | Importar relatórios | Apagar relatórios | Gerir utilizadores |
+|---|---|---|---|---|---|
+| Administrador | sim | sim | sim | sim | sim |
+| Estoquista | sim | não | não | não | não |
 
 **Primeiro arranque:** se a base não tiver utilizadores, o servidor cria o
 administrador `admin` (ou o nome em `ADMIN`) com a palavra-passe de `SENHA`.
@@ -156,7 +156,7 @@ Tudo abaixo de `/api/` pede sessão, menos `login` e `sessao`.
 | POST | `/api/logout` | termina a sessão |
 | GET | `/api/sessao` | `{autenticado, utilizador}` |
 | GET | `/api/lotes` | lotes por vender, ordenados pela validade |
-| GET | `/api/lotes?vendidos=1` | os últimos 300 vendidos, com `vendido_por` (tela **Vendidos**) |
+| GET | `/api/lotes?vendidos=1` | os últimos 300 vendidos, com `vendido_por` (tela **Vendidos**, **admin**) |
 | POST | `/api/lotes/:id/vendido` | marca como vendido |
 | POST | `/api/lotes/:id/repor` | desfaz |
 | POST | `/api/importar` | `{albaran, proveedor, fecha, itens[]}` (**admin**) |
