@@ -177,7 +177,10 @@ const I18N = {
     errFoto: 'No se ha podido guardar la foto.',
     photoCam: 'Cambiar con la cámara', photoGal: 'Elegir de la galería', photoDel: 'Eliminar foto',
     cancel: 'Cancelar', confirmDelPhoto: p => `¿Eliminar la foto de “${p}”?`,
-    photoBy: (n, d) => `Foto de ${n} · ${d}` },
+    photoBy: (n, d) => `Foto de ${n} · ${d}`,
+    soldBtn: 'Vendidos', soldTitle: 'Vendidos', soldNote: 'Los últimos 300 marcados como vendidos.',
+    soldEmpty: 'Todavía no se ha marcado nada como vendido.', soldBy: (n, d) => `Vendido por ${n} · ${d}`,
+    soldWhen: d => `Vendido · ${d}`, restore: 'Deshacer' },
   pt: { locale: 'pt-BR', appTitle: 'Controlo de Validades', backAria: 'Voltar', langAria: 'Idioma',
     loginTitle: 'Controlo de Validades', loginHint: 'Introduza o seu utilizador e palavra-passe.',
     userPh: 'Utilizador', loginPh: 'Palavra-passe', loginBtn: 'Entrar', loginErr: 'Utilizador ou palavra-passe errados.',
@@ -224,7 +227,10 @@ const I18N = {
     errFoto: 'Não foi possível guardar a foto.',
     photoCam: 'Trocar com a câmera', photoGal: 'Escolher da galeria', photoDel: 'Eliminar foto',
     cancel: 'Cancelar', confirmDelPhoto: p => `Eliminar a foto de “${p}”?`,
-    photoBy: (n, d) => `Foto de ${n} · ${d}` }
+    photoBy: (n, d) => `Foto de ${n} · ${d}`,
+    soldBtn: 'Vendidos', soldTitle: 'Vendidos', soldNote: 'Os últimos 300 marcados como vendidos.',
+    soldEmpty: 'Ainda não foi marcado nada como vendido.', soldBy: (n, d) => `Vendido por ${n} · ${d}`,
+    soldWhen: d => `Vendido · ${d}`, restore: 'Desfazer' }
 };
 
 const CHAVE_IDIOMA = 'validades-idioma';
@@ -242,7 +248,7 @@ const T = () => I18N[idioma];
 
 /* ───────────────────────── 3. Estado e API ─────────────────────────────── */
 
-let lotes = [], relatorios = [], utilizadores = [], eu = null;   // eu = {id, nome, papel}
+let lotes = [], relatorios = [], utilizadores = [], vendidos = [], eu = null;   // eu = {id, nome, papel}
 const eAdmin = () => eu?.papel === 'admin';
 let ecra = 'lista', filtro = 'todos', busca = '', desfazer = null, relogio = null, pluFoto = null;
 
@@ -274,6 +280,7 @@ function mostrarLogin() {
   $('lista').classList.add('hide');
   $('importar').classList.add('hide');
   $('utilizadores').classList.add('hide');
+  $('vendidos').classList.add('hide');
   $('users').classList.add('hide');
   setTimeout(() => ($('utilizador').value ? $('senha') : $('utilizador')).focus(), 50);
 }
@@ -299,7 +306,7 @@ $('formLogin').onsubmit = async e => {
 
 $('sair').onclick = async () => {
   await fetch('api/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
-  lotes = []; relatorios = []; utilizadores = []; eu = null;
+  lotes = []; relatorios = []; utilizadores = []; vendidos = []; eu = null;
   mostrarLogin();
 };
 
@@ -344,22 +351,24 @@ function aplicarIdioma() {
 function mostrar(nome) {
   if (nome === 'importar' && !eAdmin()) nome = 'lista';
   ecra = nome;
-  for (const e of ['lista', 'importar', 'utilizadores']) $(e).classList.toggle('hide', nome !== e);
+  for (const e of ['lista', 'importar', 'utilizadores', 'vendidos']) $(e).classList.toggle('hide', nome !== e);
   $('back').classList.toggle('hide', nome === 'lista');
   $('users').classList.toggle('hide', !eu || nome === 'utilizadores');
-  $('fab').classList.toggle('hide', !eAdmin());
-  $('title').textContent = { lista: T().appTitle, importar: T().importTitle, utilizadores: T().accountTitle }[nome];
+  $('imp').classList.toggle('hide', !eAdmin());
+  $('title').textContent = { lista: T().appTitle, importar: T().importTitle, utilizadores: T().accountTitle, vendidos: T().soldTitle }[nome];
   redesenhar();
+  if (nome === 'vendidos') carregarVendidos();
   if (nome === 'utilizadores') { msgUser(''); msgUser('', false, 'senhaMsg'); if (eAdmin()) carregarUtilizadores(); }
   window.scrollTo(0, 0);
 }
 function redesenhar() {
-  if (ecra === 'lista') desenhar(); else if (ecra === 'importar') desenharFontes(); else desenharUtilizadores();
+  ({ lista: desenhar, importar: desenharFontes, utilizadores: desenharUtilizadores, vendidos: desenharVendidos })[ecra]();
 }
 
 $('back').onclick = () => mostrar('lista');
 $('imp').onclick = () => mostrar('importar');
 $('users').onclick = () => mostrar('utilizadores');
+$('verVendidos').onclick = () => mostrar('vendidos');
 $('pick').onclick = () => $('file').click();
 $('file').onchange = e => { if (e.target.files.length) importar([...e.target.files]); };
 $('lang').onchange = () => {
@@ -457,6 +466,40 @@ $('undo').onclick = async () => {
   $('toast').classList.add('hide');
   if (await api(`api/lotes/${it.id}/repor`, { method: 'POST' })) { lotes.splice(i, 0, it); desenhar(); }
 };
+
+/* ───────────────────────── 8b. Vendidos ───────────────────────────────── */
+/* Os últimos 300, com quem os marcou. Desfazer daqui serve para enganos
+   que só se notam depois de passar o aviso de 6 segundos. */
+
+async function carregarVendidos() {
+  const r = await api('api/lotes?vendidos=1');
+  if (r) { vendidos = r.lotes; if (ecra === 'vendidos') desenharVendidos(); }
+}
+
+function desenharVendidos() {
+  const t = T(), el = $('listaVend');
+  $('vendNota').textContent = t.soldNote;
+  if (!vendidos.length) { el.innerHTML = `<div class="empty">${esc(t.soldEmpty)}</div>`; return; }
+  const quando = iso => new Date(iso).toLocaleString(t.locale, { dateStyle: 'short', timeStyle: 'short' });
+  el.innerHTML = vendidos.map(it => `<article class="vend" data-id="${it.id}">
+      <div class="mid">
+        <h3>${esc(it.produto)}</h3>
+        <div class="meta">${[it.plu && 'PLU ' + esc(it.plu), it.lote && esc(t.lot) + ' ' + esc(it.lote),
+          it.caducidad && esc(it.caducidad)].filter(Boolean).join(' · ')}</div>
+        <div class="quem">${esc(it.vendido_por ? t.soldBy(it.vendido_por, quando(it.vendido_em)) : t.soldWhen(quando(it.vendido_em)))}</div>
+      </div>
+      <button>${esc(t.restore)}</button>
+    </article>`).join('');
+  el.querySelectorAll('.vend').forEach(a => a.querySelector('button').onclick = async ev => {
+    const it = vendidos.find(x => x.id === +a.dataset.id);
+    ev.currentTarget.disabled = true;
+    if (!await api(`api/lotes/${it.id}/repor`, { method: 'POST' })) { ev.currentTarget.disabled = false; return; }
+    vendidos = vendidos.filter(x => x !== it);
+    desenharVendidos();
+    const l = await api('api/lotes');
+    if (l) lotes = l.lotes;
+  });
+}
 
 /* ───────────────────────── 9. Fotos ────────────────────────────────────── */
 

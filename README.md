@@ -156,7 +156,7 @@ Tudo abaixo de `/api/` pede sessão, menos `login` e `sessao`.
 | POST | `/api/logout` | termina a sessão |
 | GET | `/api/sessao` | `{autenticado, utilizador}` |
 | GET | `/api/lotes` | lotes por vender, ordenados pela validade |
-| GET | `/api/lotes?vendidos=1` | os últimos 300 vendidos |
+| GET | `/api/lotes?vendidos=1` | os últimos 300 vendidos, com `vendido_por` (tela **Vendidos**) |
 | POST | `/api/lotes/:id/vendido` | marca como vendido |
 | POST | `/api/lotes/:id/repor` | desfaz |
 | POST | `/api/importar` | `{albaran, proveedor, fecha, itens[]}` (**admin**) |
