@@ -274,7 +274,40 @@ h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--
 #confirma .item small{color:var(--mut);font-size:12.5px}
 #confirma .acoes{display:flex;gap:9px}
 #confirma .acoes .btn{flex:1;text-align:center;padding:12px 10px;font-size:15px}
+#nota{position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px}
+#nota .box{width:100%;max-width:420px;background:var(--card);border-radius:16px;padding:20px;box-shadow:0 12px 40px rgba(0,0,0,.3)}
+#nota h3{margin:0 0 4px;font-size:17px;font-weight:680}
+#nota p{margin:0 0 12px;color:var(--mut);font-size:13px;line-height:1.45}
+#nota .item{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin-bottom:12px}
+#nota .item b{display:block;font-size:14.5px;line-height:1.3}
+#nota .item small{color:var(--mut);font-size:12.5px}
+#nota textarea{width:100%;min-height:96px;resize:vertical;background:var(--bg);color:var(--ink);border:1.5px solid var(--line);border-radius:10px;padding:10px 11px;font:inherit;font-size:16px;line-height:1.4}
+#nota textarea:focus{outline:none;border-color:var(--brand)}
+#nota .info{display:flex;justify-content:space-between;gap:8px;color:var(--mut);font-size:12px;margin:5px 0 14px}
+#nota .acoes{display:flex;gap:9px}
+#nota .acoes .btn{flex:1;text-align:center;padding:12px 8px;font-size:15px}
+#nota .acoes #ntApagar{flex:0 0 auto;color:var(--bad)}
+.it .coment{display:block;width:100%;text-align:left;margin-top:6px;background:var(--bg);border:1px solid var(--line);border-left:3px solid var(--brand);border-radius:8px;padding:6px 9px;font-size:13px;line-height:1.4;color:var(--ink);white-space:pre-wrap;word-break:break-word}
+.it .coment small{display:block;color:var(--mut);font-size:11.5px;margin-top:2px;white-space:normal}
+.it .acoesIt .notaBtn{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:5px 10px;font-size:12px;font-weight:600;color:var(--mut)}
+.it .acoesIt .notaBtn svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+.vend .coment{color:var(--mut);font-size:12px;margin-top:3px;font-style:italic;word-break:break-word}
 </style>
+<div id="nota" class="hide" role="dialog" aria-modal="true" aria-labelledby="ntTitulo">
+  <div class="box">
+    <h3 id="ntTitulo" data-i18n="noteTitle"></h3>
+    <p data-i18n="noteHint"></p>
+    <div class="item"><b id="ntProduto"></b><small id="ntDetalhe"></small></div>
+    <textarea id="ntTexto" maxlength="500" data-i18n-ph="notePh"></textarea>
+    <div class="info"><span id="ntQuem"></span><span id="ntConta"></span></div>
+    <div class="acoes">
+      <button class="btn sec" id="ntApagar" data-i18n="noteDel"></button>
+      <button class="btn sec" id="ntNao" data-i18n="cancel"></button>
+      <button class="btn" id="ntSim" data-i18n="noteSave"></button>
+    </div>
+  </div>
+</div>
+
 <div id="confirma" class="hide" role="alertdialog" aria-modal="true" aria-labelledby="cfTitulo" aria-describedby="cfTexto">
   <div class="box">
     <h3 id="cfTitulo"></h3>

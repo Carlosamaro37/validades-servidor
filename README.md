@@ -67,6 +67,13 @@ com essa validade é ignorado (o resultado diz quantos); no botão +, o app
 avisa e não adiciona. O lote, as quantidades e o comentário não contam.
 Só se compara com o que ainda está na lista: o que já foi vendido não bloqueia.
 
+## Comentários
+
+Cada item da lista pode ter um comentário (botão **Comentar** no cartão), só
+para controlo interno: qualquer utilizador escreve, troca ou apaga, e fica
+quem escreveu e quando. Não muda a validade, a ordem nem a regra de repetidos;
+entra só na pesquisa e aparece também no histórico de vendidos.
+
 ## Categorias
 
 Cada albarán traz refrigerados e secos misturados, e o relatório não diz qual
@@ -260,6 +267,7 @@ Tudo abaixo de `/api/` pede sessão, menos `login` e `sessao`.
 | GET | `/api/ean/:ean` | a que produto pertence um código de barras (`produto: null` se ainda não se conhece) |
 | GET | `/api/produtos?q=` | procura produtos por nome ou PLU, sem ligar a acentos |
 | POST | `/api/lotes/manual` | `{ean?, plu \| nome, caducidad?, lote?, cajas?, unidades?}` inclui um lote à mão; `409 ja_existe` se o mesmo produto com a mesma validade já está na lista |
+| PUT | `/api/lotes/:id/comentario` | `{texto}` grava o comentário do item (até 500 caracteres); vazio apaga |
 
 O `:plu` é validado contra `^[A-Za-z0-9_-]{1,32}$` antes de tocar no disco, para
 que não se possa escrever fora da pasta das fotos.

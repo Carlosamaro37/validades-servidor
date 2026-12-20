@@ -213,6 +213,8 @@ const paraFora = l => ({
   caducidad: l.caducidad, cajas: l.cajas, unidades: l.unidades, estado: l.estado,
   importado_em: l.importado_em, vendido_em: l.vendido_em, vendido_por: l.vendido_por,
   incluido_por: l.incluido_por,
+  comentario: l.comentario || null, comentario_por: l.comentario ? l.comentario_por : null,
+  comentario_em: l.comentario ? l.comentario_em : null,
   foto: l.foto ? true : false, foto_por: l.foto ? l.foto_por : null,
   foto_v: l.foto ? Date.parse(l.foto_em) || null : null,  // muda quando a foto muda: fura a cache
   categoria_id: l.categoria_id ?? null,
@@ -432,6 +434,16 @@ app.put('/api/produtos/:plu/categoria', autenticado, express.json({ limit: '1kb'
   if (id !== null && !q.umaCategoria.get(+id)) return res.status(400).json({ erro: 'categoria_desconhecida' });
   q.classificar.run(id === null ? null : +id, plu);
   res.json({ ok: true });
+});
+
+// comentário de controlo interno (qualquer utilizador); vazio apaga
+app.put('/api/lotes/:id/comentario', autenticado, express.json({ limit: '4kb' }), (req, res) => {
+  const texto = String(req.body?.texto ?? '').replace(/\s+$/g, '').replace(/^\s+/g, '').slice(0, 500);
+  const r = texto
+    ? q.comentar.run(texto, req.utilizador.nome, new Date().toISOString(), +req.params.id)
+    : q.comentar.run(null, null, null, +req.params.id);
+  if (!r.changes) return res.status(404).json({ erro: 'nao_encontrado' });
+  res.json({ ok: true, lote: paraFora(q.porId.get(+req.params.id)) });
 });
 
 app.post('/api/lotes/:id/repor', autenticado, (req, res) => {

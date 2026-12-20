@@ -168,6 +168,10 @@ const I18N = {
             depois: 'Más adelante', semdata: 'Sin caducidad' },
     quando: n => n < 0 ? (n === -1 ? 'Venció hace 1 día' : `Venció hace ${-n} días`)
       : n === 0 ? 'Caduca hoy' : n === 1 ? 'Queda 1 día' : `Quedan ${n} días`,
+
+    noteBtn: 'Comentar', noteTitle: 'Comentario', noteHint: 'Solo para control interno: no cambia nada en la lista.',
+    notePh: 'Escribe un comentario…', noteSave: 'Guardar', noteDel: 'Borrar', noteBy: (n, d) => `${n} · ${d}`,
+    noteEdit: 'Editar comentario', noteErr: 'No se ha podido guardar el comentario.',
     noExp: 'Sin caducidad', out: 'Vendido', outDone: p => `“${p}” marcado como vendido`, undo: 'Deshacer',
     qty: (cx, un) => [cx && `${cx} cj`, un && `${un} ud`].filter(Boolean).join(' · '),
     alb: 'Albarán', lot: 'Lote', fotoAria: p => `Foto de ${p}`,
@@ -281,6 +285,10 @@ const I18N = {
             depois: 'Mais adiante', semdata: 'Sem validade' },
     quando: n => n < 0 ? (n === -1 ? 'Venceu há 1 dia' : `Venceu há ${-n} dias`)
       : n === 0 ? 'Vence hoje' : n === 1 ? 'Falta 1 dia' : `Faltam ${n} dias`,
+
+    noteBtn: 'Comentar', noteTitle: 'Comentário', noteHint: 'Só para controlo interno: não muda nada na lista.',
+    notePh: 'Escreva um comentário…', noteSave: 'Salvar', noteDel: 'Apagar', noteBy: (n, d) => `${n} · ${d}`,
+    noteEdit: 'Editar comentário', noteErr: 'Não foi possível salvar o comentário.',
     noExp: 'Sem validade', out: 'Vendido', outDone: p => `“${p}” marcado como vendido`, undo: 'Desfazer',
     qty: (cx, un) => [cx && `${cx} cx`, un && `${un} un`].filter(Boolean).join(' · '),
     alb: 'Albarán', lot: 'Lote', fotoAria: p => `Foto de ${p}`,
@@ -477,7 +485,7 @@ function visiveis() {
     if (filtro !== 'todos' && grupo(i) !== filtro) return false;
     if (!t.length) return true;
     const eans = (i.eans || []).map(e => `${e} ${e.replace(/^0+/, '')}`).join(' ');
-    const alvo = norm(`${i.produto} ${i.plu || ''} ${i.lote || ''} ${i.albaran || ''} ${eans}`);
+    const alvo = norm(`${i.produto} ${i.plu || ''} ${i.lote || ''} ${i.albaran || ''} ${eans} ${i.comentario || ''}`);
     return t.every(x => alvo.includes(x));
   });
 }
@@ -588,9 +596,12 @@ function desenhar() {
           it.albaran ? `${esc(t.alb)} ${realce(it.albaran)}` : it.incluido_por && esc(t.addedBy(it.incluido_por))
         ].filter(Boolean).join(' · ')}</div>
         ${n == null ? '' : `<div class="when">${esc(t.quando(n))}</div>`}
+        ${it.comentario ? `<button class="coment" aria-label="${esc(t.noteEdit)}">${realce(it.comentario)}<small>${
+          esc(t.noteBy(it.comentario_por || '', quandoCurto(it.comentario_em)))}</small></button>` : ''}
         <div class="acoesIt">
           <button class="out">${esc(t.out)}</button>
           ${it.plu ? botaoCategoria(it) : ''}
+          ${it.comentario ? '' : `<button class="notaBtn">${BALAO}${esc(t.noteBtn)}</button>`}
         </div>
       </div>
       <div class="right">
@@ -605,6 +616,9 @@ function desenhar() {
       const it = lotes.find(x => x.id === +el.dataset.id);
       if (it) escolherCategoria(it, ev.currentTarget);
     });
+    const nota = ev => { const it = lotes.find(x => x.id === +el.dataset.id); if (it) abrirNota(it, ev.currentTarget); };
+    el.querySelector('.coment')?.addEventListener('click', nota);
+    el.querySelector('.notaBtn')?.addEventListener('click', nota);
     el.querySelector('.out').onclick = async ev => {
       const it = lotes.find(x => x.id === +el.dataset.id);
       if (it && await confirmarBaixa(it, ev.currentTarget)) vender(it.id);
@@ -672,6 +686,47 @@ function confirmar({ titulo, texto, sim, produto, detalhe }, origem) {
     $('confirma').onclick = e => { if (e.target === $('confirma')) fim(false); };
     document.addEventListener('keydown', tecla);
   });
+}
+
+/* ───────────────────────── 8f. Comentários ───────────────────────────── */
+/* Uma nota por item, só para controlo interno: não muda a validade, a
+   ordem nem a regra de repetidos. Qualquer utilizador escreve, troca ou apaga;
+   fica quem escreveu e quando. */
+
+const BALAO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>';
+const quandoCurto = iso => iso ? new Date(iso).toLocaleString(T().locale, { dateStyle: 'short', timeStyle: 'short' }) : '';
+
+function abrirNota(it, origem) {
+  const t = T();
+  $('ntProduto').textContent = it.produto;
+  $('ntDetalhe').textContent = [it.caducidad || t.noExp, it.lote && `${t.lot} ${it.lote}`].filter(Boolean).join(' · ');
+  $('ntTexto').value = it.comentario || '';
+  $('ntQuem').textContent = it.comentario ? t.noteBy(it.comentario_por || '', quandoCurto(it.comentario_em)) : '';
+  $('ntApagar').classList.toggle('hide', !it.comentario);
+  const conta = () => { $('ntConta').textContent = `${$('ntTexto').value.length}/500`; };
+  $('ntTexto').oninput = conta; conta();
+  $('nota').classList.remove('hide');
+  setTimeout(() => $('ntTexto').focus(), 30);
+  const fim = () => {
+    $('nota').classList.add('hide');
+    $('ntSim').onclick = $('ntNao').onclick = $('ntApagar').onclick = $('nota').onclick = null;
+    document.removeEventListener('keydown', tecla);
+    origem?.isConnected ? origem.focus() : null;
+  };
+  const gravar = async texto => {
+    $('ntSim').disabled = $('ntApagar').disabled = true;
+    const r = await api(`api/lotes/${it.id}/comentario`, json('PUT', { texto }));
+    $('ntSim').disabled = $('ntApagar').disabled = false;
+    if (!r) return $('ntQuem').textContent = t.noteErr;
+    Object.assign(it, { comentario: r.lote.comentario, comentario_por: r.lote.comentario_por, comentario_em: r.lote.comentario_em });
+    fim(); desenhar();
+  };
+  const tecla = e => { if (e.key === 'Escape') fim(); };
+  $('ntSim').onclick = () => gravar($('ntTexto').value.trim());
+  $('ntApagar').onclick = () => gravar('');
+  $('ntNao').onclick = fim;
+  $('nota').onclick = e => { if (e.target === $('nota')) fim(); };
+  document.addEventListener('keydown', tecla);
 }
 
 /* ───────────────────────── 8e. Base de produtos ───────────────────────── */
@@ -1382,6 +1437,7 @@ function desenharVendidos() {
         <div class="meta">${[pluVisivel(it.plu) && esc(pluVisivel(it.plu).join(' ')), it.lote && esc(t.lot) + ' ' + esc(it.lote),
           it.caducidad && esc(it.caducidad)].filter(Boolean).join(' · ')}</div>
         <div class="quem">${esc(it.vendido_por ? t.soldBy(it.vendido_por, quando(it.vendido_em)) : t.soldWhen(quando(it.vendido_em)))}</div>
+        ${it.comentario ? `<div class="coment">“${esc(it.comentario)}” — ${esc(it.comentario_por || '')}</div>` : ''}
       </div>
       <button>${esc(t.restore)}</button>
     </article>`).join('');

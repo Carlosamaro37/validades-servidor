@@ -103,7 +103,9 @@ if (!db.prepare(`SELECT 1 FROM pragma_table_info('produtos') WHERE name = 'criad
   db.exec(`UPDATE produtos SET criado_em = (SELECT MIN(importado_em) FROM lotes l WHERE l.plu = produtos.plu)`);
 }
 
-for (const [tabela, coluna] of [['lotes', 'vendido_por'], ['produtos', 'foto_por'], ['utilizadores', 'foto_em'], ['relatorios', 'importado_por'], ['lotes', 'incluido_por']])
+for (const [tabela, coluna] of [['lotes', 'vendido_por'], ['produtos', 'foto_por'], ['utilizadores', 'foto_em'], ['relatorios', 'importado_por'], ['lotes', 'incluido_por'],
+                               // comentário de controlo interno: não entra em nenhuma regra
+                               ['lotes', 'comentario'], ['lotes', 'comentario_por'], ['lotes', 'comentario_em']])
   if (!db.prepare(`SELECT 1 FROM pragma_table_info(?) WHERE name = ?`).get(tabela, coluna))
     db.exec(`ALTER TABLE ${tabela} ADD COLUMN ${coluna} TEXT`);
 
@@ -175,6 +177,7 @@ const q = {
     VALUES (@chave, @plu, @produto, @lote, NULL, @caducidad, @cajas, @unidades, 'ok', @importado_em, @incluido_por)`),
 
   vender:  db.prepare(`UPDATE lotes SET vendido_em = ?, vendido_por = ? WHERE id = ? AND vendido_em IS NULL`),
+  comentar: db.prepare(`UPDATE lotes SET comentario = ?, comentario_por = ?, comentario_em = ? WHERE id = ?`),
   repor:   db.prepare(`UPDATE lotes SET vendido_em = NULL, vendido_por = NULL WHERE id = ?`),
 
   // sem ON CONFLICT: um albarán repetido tem de falhar, não atualizar o que já existe
