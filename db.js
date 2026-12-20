@@ -65,7 +65,7 @@ CREATE INDEX IF NOT EXISTS i_lotes_plu     ON lotes (plu);
 const ISO = `CASE WHEN caducidad LIKE '__/__/____'
   THEN substr(caducidad,7,4)||'-'||substr(caducidad,4,2)||'-'||substr(caducidad,1,2) END`;
 
-const SEL = `SELECT l.*, ${ISO} AS iso, p.foto AS foto
+const SEL = `SELECT l.*, ${ISO} AS iso, p.foto AS foto, p.foto_em AS foto_em
              FROM lotes l LEFT JOIN produtos p ON p.plu = l.plu`;
 
 const q = {

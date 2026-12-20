@@ -177,7 +177,27 @@ h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--
   <div id="listaUsers"></div>
 </main>
 
+<style>
+#fotoSheet{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}
+#fotoSheet .box{width:100%;max-width:480px;background:var(--card);border-radius:18px 18px 0 0;padding:16px 16px calc(var(--sab) + 16px);display:grid;gap:9px}
+#fotoSheet h3{margin:0;font-size:15px;font-weight:650;text-align:center}
+#fotoSheet img{width:100%;max-height:52vh;object-fit:contain;border-radius:12px;background:var(--bg)}
+#fotoSheet .del{color:var(--bad)}
+@media(min-width:600px){#fotoSheet{align-items:center}#fotoSheet .box{border-radius:18px}}
+</style>
+<div id="fotoSheet" class="hide" role="dialog" aria-modal="true" aria-labelledby="fotoNome">
+  <div class="box">
+    <h3 id="fotoNome"></h3>
+    <img id="fotoGrande" alt="">
+    <button class="btn full" id="fotoCam" data-i18n="photoCam"></button>
+    <button class="btn sec full" id="fotoGal" data-i18n="photoGal"></button>
+    <button class="btn sec full del" id="fotoDel" data-i18n="photoDel"></button>
+    <button class="btn sec full" id="fotoFechar" data-i18n="cancel"></button>
+  </div>
+</div>
+
 <input type="file" id="camara" accept="image/*" capture="environment" hidden>
+<input type="file" id="galeria" accept="image/*" hidden>
 
 <script src="vendor/pdf.min.js"></script>
 <script src="app.js"></script>

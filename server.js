@@ -155,7 +155,8 @@ app.delete('/api/utilizadores/:id', soAdmin, (req, res) => {
 const paraFora = l => ({
   id: l.id, plu: l.plu, produto: l.produto, lote: l.lote, albaran: l.albaran,
   caducidad: l.caducidad, cajas: l.cajas, unidades: l.unidades, estado: l.estado,
-  importado_em: l.importado_em, vendido_em: l.vendido_em, foto: l.foto ? true : false
+  importado_em: l.importado_em, vendido_em: l.vendido_em, foto: l.foto ? true : false,
+  foto_v: l.foto ? Date.parse(l.foto_em) || null : null   // muda quando a foto muda: fura a cache
 });
 
 app.get('/api/lotes', autenticado, (req, res) => {

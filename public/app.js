@@ -170,7 +170,9 @@ const I18N = {
     resAlb: a => `Albarán ${a}`,
     errLines: 'No se ha reconocido ningún producto en este archivo. ¿Es un informe de la app de revisión?',
     errRead: 'No se ha podido leer el archivo.', errNet: 'No se ha podido guardar en el servidor.',
-    errFoto: 'No se ha podido guardar la foto.' },
+    errFoto: 'No se ha podido guardar la foto.',
+    photoCam: 'Cambiar con la cámara', photoGal: 'Elegir de la galería', photoDel: 'Eliminar foto',
+    cancel: 'Cancelar', confirmDelPhoto: p => `¿Eliminar la foto de “${p}”?` },
   pt: { locale: 'pt-BR', appTitle: 'Controlo de Validades', backAria: 'Voltar', langAria: 'Idioma',
     loginTitle: 'Controlo de Validades', loginHint: 'Introduza o seu utilizador e palavra-passe.',
     userPh: 'Utilizador', loginPh: 'Palavra-passe', loginBtn: 'Entrar', loginErr: 'Utilizador ou palavra-passe errados.',
@@ -210,7 +212,9 @@ const I18N = {
     resAlb: a => `Albarán ${a}`,
     errLines: 'Nenhum produto foi reconhecido neste ficheiro. É um relatório da app de conferência?',
     errRead: 'Não foi possível ler o ficheiro.', errNet: 'Não foi possível guardar no servidor.',
-    errFoto: 'Não foi possível guardar a foto.' }
+    errFoto: 'Não foi possível guardar a foto.',
+    photoCam: 'Trocar com a câmera', photoGal: 'Escolher da galeria', photoDel: 'Eliminar foto',
+    cancel: 'Cancelar', confirmDelPhoto: p => `Eliminar a foto de “${p}”?` }
 };
 
 const CHAVE_IDIOMA = 'validades-idioma';
@@ -292,7 +296,10 @@ $('sair').onclick = async () => {
 
 async function carregarTudo() {
   const a = await api('api/lotes');
-  if (a) lotes = a.lotes;
+  if (a) {
+    lotes = a.lotes;
+    lotes.forEach(l => { if (l.foto_v) versaoFoto[l.plu] = l.foto_v; });
+  }
   const b = await api('api/relatorios');
   if (b) relatorios = b.relatorios;
   redesenhar();
@@ -388,7 +395,7 @@ function desenhar() {
       html += `<div class="grouphead g-${g}">${esc(t.gTit[g])} <span>${itens.filter(x => grupo(x) === g).length}</span></div>`;
     }
     const n = dias(it), qt = t.qty(it.cajas, it.unidades);
-    const fundo = it.foto ? ` style="background-image:url(api/produtos/${encodeURIComponent(it.plu)}/foto)"` : '';
+    const fundo = it.foto ? ` style="background-image:url(${urlFoto(it.plu)})"` : '';
     html += `<article class="it ${g}" data-id="${it.id}">
       ${it.plu ? `<button class="foto${it.foto ? ' tem' : ''}"${fundo} data-plu="${esc(it.plu)}"
             aria-label="${esc(t.fotoAria(it.produto))}">${CAM}</button>` : ''}
@@ -410,7 +417,8 @@ function desenhar() {
     el.querySelector('.out').onclick = () => vender(+el.dataset.id);
     el.querySelector('.foto')?.addEventListener('click', ev => {
       pluFoto = ev.currentTarget.dataset.plu;
-      $('camara').click();
+      const it = lotes.find(x => x.id === +el.dataset.id);
+      if (it?.foto) abrirFoto(it); else $('camara').click();   // sem foto: câmera direto
     });
   });
 }
@@ -452,7 +460,38 @@ async function reduzir(ficheiro, max = 1000, qual = 0.75) {
   return new Promise(r => c.toBlob(r, 'image/jpeg', qual));
 }
 
-$('camara').onchange = async e => {
+/* Com foto, o toque abre esta janela: ver em grande, trocar ou eliminar. */
+function abrirFoto(it) {
+  $('fotoNome').textContent = it.produto;
+  $('fotoGrande').src = urlFoto(it.plu);
+  $('fotoGrande').alt = T().fotoAria(it.produto);
+  $('fotoSheet').classList.remove('hide');
+  $('fotoCam').focus();
+}
+const fecharFoto = () => { $('fotoSheet').classList.add('hide'); $('fotoGrande').removeAttribute('src'); };
+let versaoFoto = {};                                     // plu -> marca, para o navegador não mostrar a antiga
+const urlFoto = plu => `api/produtos/${encodeURIComponent(plu)}/foto${versaoFoto[plu] ? '?v=' + versaoFoto[plu] : ''}`;
+
+$('fotoCam').onclick = () => { fecharFoto(); $('camara').click(); };
+$('fotoGal').onclick = () => { fecharFoto(); $('galeria').click(); };
+$('fotoFechar').onclick = () => { fecharFoto(); pluFoto = null; };
+$('fotoSheet').onclick = e => { if (e.target === $('fotoSheet')) $('fotoFechar').click(); };
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !$('fotoSheet').classList.contains('hide')) $('fotoFechar').click();
+});
+$('fotoDel').onclick = async () => {
+  const plu = pluFoto, nome = $('fotoNome').textContent;
+  if (!plu || !confirm(T().confirmDelPhoto(nome))) return;
+  fecharFoto(); pluFoto = null;
+  if (!await api(`api/produtos/${encodeURIComponent(plu)}/foto`, { method: 'DELETE' })) return;
+  lotes.forEach(l => { if (l.plu === plu) l.foto = false; });
+  delete versaoFoto[plu];
+  document.querySelectorAll(`.foto[data-plu="${CSS.escape(plu)}"]`).forEach(b => {
+    b.style.backgroundImage = ''; b.classList.remove('tem');
+  });
+};
+
+$('camara').onchange = $('galeria').onchange = async e => {
   const f = e.target.files[0], plu = pluFoto;
   e.target.value = ''; pluFoto = null;
   if (!f || !plu) return;
@@ -461,7 +500,8 @@ $('camara').onchange = async e => {
   const r = await api(`api/produtos/${encodeURIComponent(plu)}/foto`,
     { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: blob });
   if (!r) return;
-  const url = `api/produtos/${encodeURIComponent(plu)}/foto?v=${Date.now()}`;
+  versaoFoto[plu] = Date.now();
+  const url = urlFoto(plu);
   lotes.forEach(l => { if (l.plu === plu) l.foto = true; });
   document.querySelectorAll(`.foto[data-plu="${CSS.escape(plu)}"]`).forEach(b => {
     b.style.backgroundImage = `url(${url})`; b.classList.add('tem');
