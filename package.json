@@ -2,6 +2,7 @@
   "name": "controlo-validades",
   "version": "1.0.0",
   "private": true,
+  "license": "MIT",
   "description": "Controlo de validades da mercadoria, a partir dos relatorios de conferencia",
   "main": "server.js",
   "scripts": {

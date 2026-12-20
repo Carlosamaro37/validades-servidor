@@ -206,3 +206,8 @@ ou deixá-los numa pasta do Nextcloud, o leitor pode mudar-se para o servidor: o
 código em `public/app.js` (secção 1) corre tal e qual em Node, só é preciso o
 pacote `pdfjs-dist` e um endpoint que receba o ficheiro. A base de dados e o
 resto não mudam.
+
+## Licença
+
+MIT, ver [LICENSE](LICENSE). Inclui [pdf.js](https://github.com/mozilla/pdf.js) e
+[ZXing](https://github.com/zxing-js/library), ambos Apache-2.0, em `public/vendor/`.
