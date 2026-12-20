@@ -209,7 +209,8 @@ app.delete('/api/utilizadores/:id', soAdmin, (req, res) => {
 const paraFora = l => ({
   id: l.id, plu: l.plu, produto: l.produto, lote: l.lote, albaran: l.albaran,
   caducidad: l.caducidad, cajas: l.cajas, unidades: l.unidades, estado: l.estado,
-  importado_em: l.importado_em, vendido_em: l.vendido_em, foto: l.foto ? true : false,
+  importado_em: l.importado_em, vendido_em: l.vendido_em, vendido_por: l.vendido_por,
+  foto: l.foto ? true : false, foto_por: l.foto ? l.foto_por : null,
   foto_v: l.foto ? Date.parse(l.foto_em) || null : null   // muda quando a foto muda: fura a cache
 });
 
@@ -219,7 +220,7 @@ app.get('/api/lotes', autenticado, (req, res) => {
 });
 
 app.post('/api/lotes/:id/vendido', autenticado, (req, res) => {
-  const r = q.vender.run(new Date().toISOString(), +req.params.id);
+  const r = q.vender.run(new Date().toISOString(), req.utilizador.nome, +req.params.id);
   if (!r.changes) return res.status(404).json({ erro: 'nao_encontrado' });
   res.json({ ok: true });
 });
@@ -276,7 +277,7 @@ app.put('/api/produtos/:plu/foto', autenticado,
     fs.writeFileSync(path.join(FOTOS, nome), req.body);
     for (const outro of ['jpg', 'webp'])                       // não deixa a antiga para trás
       if (outro !== ext) fs.rmSync(path.join(FOTOS, `${plu}.${outro}`), { force: true });
-    q.porFoto.run(nome, new Date().toISOString(), plu);
+    q.porFoto.run(nome, new Date().toISOString(), req.utilizador.nome, plu);
     res.json({ ok: true });
   });
 
@@ -295,7 +296,7 @@ app.delete('/api/produtos/:plu/foto', autenticado, (req, res) => {
   const plu = pluSeguro(req.params.plu);
   const p = plu && q.umProduto.get(plu);
   if (p?.foto) fs.rmSync(path.join(FOTOS, path.basename(p.foto)), { force: true });
-  if (plu) q.porFoto.run(null, null, plu);
+  if (plu) q.porFoto.run(null, null, null, plu);
   res.json({ ok: true });
 });
 

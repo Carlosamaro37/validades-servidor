@@ -176,7 +176,8 @@ const I18N = {
     errRead: 'No se ha podido leer el archivo.', errNet: 'No se ha podido guardar en el servidor.',
     errFoto: 'No se ha podido guardar la foto.',
     photoCam: 'Cambiar con la cámara', photoGal: 'Elegir de la galería', photoDel: 'Eliminar foto',
-    cancel: 'Cancelar', confirmDelPhoto: p => `¿Eliminar la foto de “${p}”?` },
+    cancel: 'Cancelar', confirmDelPhoto: p => `¿Eliminar la foto de “${p}”?`,
+    photoBy: (n, d) => `Foto de ${n} · ${d}` },
   pt: { locale: 'pt-BR', appTitle: 'Controlo de Validades', backAria: 'Voltar', langAria: 'Idioma',
     loginTitle: 'Controlo de Validades', loginHint: 'Introduza o seu utilizador e palavra-passe.',
     userPh: 'Utilizador', loginPh: 'Palavra-passe', loginBtn: 'Entrar', loginErr: 'Utilizador ou palavra-passe errados.',
@@ -222,7 +223,8 @@ const I18N = {
     errRead: 'Não foi possível ler o ficheiro.', errNet: 'Não foi possível guardar no servidor.',
     errFoto: 'Não foi possível guardar a foto.',
     photoCam: 'Trocar com a câmera', photoGal: 'Escolher da galeria', photoDel: 'Eliminar foto',
-    cancel: 'Cancelar', confirmDelPhoto: p => `Eliminar a foto de “${p}”?` }
+    cancel: 'Cancelar', confirmDelPhoto: p => `Eliminar a foto de “${p}”?`,
+    photoBy: (n, d) => `Foto de ${n} · ${d}` }
 };
 
 const CHAVE_IDIOMA = 'validades-idioma';
@@ -474,6 +476,9 @@ function abrirFoto(it) {
   $('fotoNome').textContent = it.produto;
   $('fotoGrande').src = urlFoto(it.plu);
   $('fotoGrande').alt = T().fotoAria(it.produto);
+  const v = versaoFoto[it.plu];
+  $('fotoQuem').textContent = it.foto_por && v
+    ? T().photoBy(it.foto_por, new Date(v).toLocaleDateString(T().locale)) : '';
   $('fotoSheet').classList.remove('hide');
   $('fotoCam').focus();
 }
@@ -511,7 +516,7 @@ $('camara').onchange = $('galeria').onchange = async e => {
   if (!r) return;
   versaoFoto[plu] = Date.now();
   const url = urlFoto(plu);
-  lotes.forEach(l => { if (l.plu === plu) l.foto = true; });
+  lotes.forEach(l => { if (l.plu === plu) { l.foto = true; l.foto_por = eu?.nome; } });
   document.querySelectorAll(`.foto[data-plu="${CSS.escape(plu)}"]`).forEach(b => {
     b.style.backgroundImage = `url(${url})`; b.classList.add('tem');
   });

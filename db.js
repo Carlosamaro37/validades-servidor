@@ -58,6 +58,13 @@ CREATE INDEX IF NOT EXISTS i_lotes_abertos ON lotes (vendido_em, caducidad);
 CREATE INDEX IF NOT EXISTS i_lotes_plu     ON lotes (plu);
 `);
 
+/* Colunas acrescentadas depois da primeira versão: bases antigas recebem-nas
+   aqui, sem perder nada. Guarda-se o nome, não o id, para o registo continuar
+   legível mesmo que a conta seja apagada. */
+for (const [tabela, coluna] of [['lotes', 'vendido_por'], ['produtos', 'foto_por']])
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info(?) WHERE name = ?`).get(tabela, coluna))
+    db.exec(`ALTER TABLE ${tabela} ADD COLUMN ${coluna} TEXT`);
+
 /* ── ordenação por validade ──────────────────────────────────────────────
    As datas estão em DD/MM/AAAA para serem lidas tal como vêm no albarán.
    Para ordenar e comparar converte-se para AAAA-MM-DD em SQL; os produtos
@@ -65,7 +72,7 @@ CREATE INDEX IF NOT EXISTS i_lotes_plu     ON lotes (plu);
 const ISO = `CASE WHEN caducidad LIKE '__/__/____'
   THEN substr(caducidad,7,4)||'-'||substr(caducidad,4,2)||'-'||substr(caducidad,1,2) END`;
 
-const SEL = `SELECT l.*, ${ISO} AS iso, p.foto AS foto, p.foto_em AS foto_em
+const SEL = `SELECT l.*, ${ISO} AS iso, p.foto AS foto, p.foto_em AS foto_em, p.foto_por AS foto_por
              FROM lotes l LEFT JOIN produtos p ON p.plu = l.plu`;
 
 const q = {
@@ -83,11 +90,11 @@ const q = {
 
   produto: db.prepare(`INSERT INTO produtos (plu, nome) VALUES (?, ?)
     ON CONFLICT (plu) DO UPDATE SET nome = excluded.nome`),
-  porFoto: db.prepare(`UPDATE produtos SET foto = ?, foto_em = ? WHERE plu = ?`),
+  porFoto: db.prepare(`UPDATE produtos SET foto = ?, foto_em = ?, foto_por = ? WHERE plu = ?`),
   umProduto: db.prepare(`SELECT * FROM produtos WHERE plu = ?`),
 
-  vender:  db.prepare(`UPDATE lotes SET vendido_em = ? WHERE id = ? AND vendido_em IS NULL`),
-  repor:   db.prepare(`UPDATE lotes SET vendido_em = NULL WHERE id = ?`),
+  vender:  db.prepare(`UPDATE lotes SET vendido_em = ?, vendido_por = ? WHERE id = ? AND vendido_em IS NULL`),
+  repor:   db.prepare(`UPDATE lotes SET vendido_em = NULL, vendido_por = NULL WHERE id = ?`),
 
   relatorio: db.prepare(`INSERT INTO relatorios (albaran, proveedor, fecha, ficheiro, importado_em)
     VALUES (@albaran, @proveedor, @fecha, @ficheiro, @importado_em)
