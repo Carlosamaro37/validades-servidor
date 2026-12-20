@@ -185,7 +185,30 @@ const I18N = {
     soldWhen: d => `Vendido · ${d}`, restore: 'Deshacer',
     sellTitle: '¿Dar de baja este producto?',
     sellText: 'Se marcará como vendido y saldrá de la lista de caducidades. Podrás deshacerlo durante unos segundos.',
-    sellYes: 'Dar de baja' },
+    sellYes: 'Dar de baja',
+    addAria: 'Añadir producto', addTitle: 'Añadir producto',
+    addScanTitle: '1. Código de barras', scanBtn: 'Escanear con la cámara', scanPhotoBtn: 'Hacer foto del código',
+    eanPh: 'O escribe el código (EAN)', eanSearch: 'Buscar',
+    scanHintLive: 'Apunta al código de barras del envase. Se lee solo.',
+    scanHintPhoto: 'Haz una foto del código de barras, bien de cerca y con luz.',
+    scanNoLive: 'La cámara en directo necesita HTTPS. Usa la foto del código.',
+    scanReading: 'Leyendo el código…', scanFail: 'No se ha podido leer el código. Prueba otra foto o escríbelo.',
+    scanCamErr: 'No se ha podido abrir la cámara.',
+    eanBad: 'Código no válido. Revisa los números.',
+    eanKnown: e => `Código ${e} reconocido.`,
+    eanNew: e => `Código ${e} nuevo: elige a qué producto pertenece o crea uno. Se recordará para la próxima vez.`,
+    addProdTitle: '2. Producto', prodSearchPh: 'Buscar por nombre o PLU',
+    prodNone: 'Ningún producto encontrado.', newProdHint: '¿No está en la lista? Escribe el nombre para crearlo:',
+    newProdPh: 'Nombre del producto nuevo', newProdBtn: 'Crear', newBadge: 'Nuevo', change: 'Cambiar',
+    addDataTitle: '3. Caducidad y cantidad', expLabel: 'Caducidad', lotLabel: 'Lote (opcional)',
+    boxLabel: 'Cajas (opcional)', unitLabel: 'Unidades (opcional)', addBtn: 'Añadir a la lista',
+    expMissing: 'Indica la caducidad o marca «Sin caducidad».',
+    added: p => `Añadido: ${p}. Puedes escanear el siguiente.`,
+    dupTitle: 'Ya está en la lista', dupText: 'Este producto ya está en la lista con la misma caducidad y lote. ¿Añadirlo otra vez?',
+    dupYes: 'Añadir igualmente', addedBy: n => `Añadido por ${n}`,
+    addErr: { ean_invalido: 'Código no válido.', sem_produto: 'Elige o crea un producto.',
+              data_invalida: 'La fecha no es válida.', produto_desconhecido: 'Ese producto ya no existe.' },
+  },
   pt: { locale: 'pt-BR', appTitle: 'Controlo de Validades', backAria: 'Voltar', langAria: 'Idioma',
     loginTitle: 'Controlo de Validades', loginHint: 'Introduza o seu utilizador e palavra-passe.',
     userPh: 'Utilizador', loginPh: 'Palavra-passe', loginBtn: 'Entrar', loginErr: 'Utilizador ou palavra-passe errados.',
@@ -240,7 +263,30 @@ const I18N = {
     soldWhen: d => `Vendido · ${d}`, restore: 'Desfazer',
     sellTitle: 'Dar baixa neste produto?',
     sellText: 'Ele será marcado como vendido e sairá da lista de validades. Você poderá desfazer durante alguns segundos.',
-    sellYes: 'Dar baixa' }
+    sellYes: 'Dar baixa',
+    addAria: 'Adicionar produto', addTitle: 'Adicionar produto',
+    addScanTitle: '1. Código de barras', scanBtn: 'Escanear com a câmera', scanPhotoBtn: 'Tirar foto do código',
+    eanPh: 'Ou digite o código (EAN)', eanSearch: 'Buscar',
+    scanHintLive: 'Aponte para o código de barras da embalagem. A leitura é automática.',
+    scanHintPhoto: 'Tire uma foto do código de barras, de perto e com luz.',
+    scanNoLive: 'A câmera ao vivo precisa de HTTPS. Use a foto do código.',
+    scanReading: 'Lendo o código…', scanFail: 'Não foi possível ler o código. Tente outra foto ou digite.',
+    scanCamErr: 'Não foi possível abrir a câmera.',
+    eanBad: 'Código inválido. Confira os números.',
+    eanKnown: e => `Código ${e} reconhecido.`,
+    eanNew: e => `Código ${e} novo: escolha a que produto pertence ou crie um. Fica guardado para a próxima vez.`,
+    addProdTitle: '2. Produto', prodSearchPh: 'Buscar por nome ou PLU',
+    prodNone: 'Nenhum produto encontrado.', newProdHint: 'Não está na lista? Digite o nome para criar:',
+    newProdPh: 'Nome do produto novo', newProdBtn: 'Criar', newBadge: 'Novo', change: 'Trocar',
+    addDataTitle: '3. Validade e quantidade', expLabel: 'Validade', lotLabel: 'Lote (opcional)',
+    boxLabel: 'Caixas (opcional)', unitLabel: 'Unidades (opcional)', addBtn: 'Adicionar à lista',
+    expMissing: 'Indique a validade ou marque «Sem validade».',
+    added: p => `Adicionado: ${p}. Pode escanear o próximo.`,
+    dupTitle: 'Já está na lista', dupText: 'Este produto já está na lista com a mesma validade e lote. Adicionar de novo?',
+    dupYes: 'Adicionar mesmo assim', addedBy: n => `Adicionado por ${n}`,
+    addErr: { ean_invalido: 'Código inválido.', sem_produto: 'Escolha ou crie um produto.',
+              data_invalida: 'A data não é válida.', produto_desconhecido: 'Esse produto já não existe.' },
+  }
 };
 
 const CHAVE_IDIOMA = 'validades-idioma';
@@ -291,6 +337,9 @@ function mostrarLogin() {
   $('importar').classList.add('hide');
   $('utilizadores').classList.add('hide');
   $('vendidos').classList.add('hide');
+  $('novo').classList.add('hide');
+  $('mais').classList.add('hide');
+  pararLeitor();
   $('users').classList.add('hide');
   setTimeout(() => ($('utilizador').value ? $('senha') : $('utilizador')).focus(), 50);
 }
@@ -361,25 +410,30 @@ function aplicarIdioma() {
 
 function mostrar(nome) {
   if ((nome === 'importar' || nome === 'vendidos') && !eAdmin()) nome = 'lista';
+  if (ecra === 'novo' && nome !== 'novo') pararLeitor();
   ecra = nome;
-  for (const e of ['lista', 'importar', 'utilizadores', 'vendidos']) $(e).classList.toggle('hide', nome !== e);
+  for (const e of ['lista', 'importar', 'utilizadores', 'vendidos', 'novo']) $(e).classList.toggle('hide', nome !== e);
+  $('mais').classList.toggle('hide', nome !== 'lista' || !eu);
+  $('mais').classList.toggle('alto', eAdmin());
   $('back').classList.toggle('hide', nome === 'lista');
   $('users').classList.toggle('hide', !eu || nome === 'utilizadores');
   $('fab').classList.toggle('hide', !eAdmin());
-  $('title').textContent = { lista: T().appTitle, importar: T().importTitle, utilizadores: T().accountTitle, vendidos: T().soldTitle }[nome];
+  $('title').textContent = { lista: T().appTitle, importar: T().importTitle, utilizadores: T().accountTitle, vendidos: T().soldTitle, novo: T().addTitle }[nome];
   redesenhar();
   if (nome === 'vendidos') carregarVendidos();
+  if (nome === 'novo') iniciarNovo();
   if (nome === 'utilizadores') { msgUser(''); msgUser('', false, 'senhaMsg'); if (eAdmin()) carregarUtilizadores(); }
   window.scrollTo(0, 0);
 }
 function redesenhar() {
-  ({ lista: desenhar, importar: desenharFontes, utilizadores: desenharUtilizadores, vendidos: desenharVendidos })[ecra]();
+  ({ lista: desenhar, importar: desenharFontes, utilizadores: desenharUtilizadores, vendidos: desenharVendidos, novo: desenharNovo })[ecra]();
 }
 
 $('back').onclick = () => mostrar('lista');
 $('imp').onclick = () => mostrar('importar');
 $('users').onclick = () => mostrar('utilizadores');
 $('verVendidos').onclick = () => mostrar('vendidos');
+$('mais').onclick = () => mostrar('novo');
 $('pick').onclick = () => $('file').click();
 $('file').onchange = e => { if (e.target.files.length) importar([...e.target.files]); };
 $('lang').onchange = () => {
@@ -432,8 +486,10 @@ function desenhar() {
             aria-label="${esc(t.fotoAria(it.produto))}">${CAM}</button>` : ''}
       <div class="mid">
         <h3>${realce(it.produto)}</h3>
-        <div class="meta">${it.plu ? 'PLU ' + realce(it.plu) : ''}${it.lote ? ` · ${esc(t.lot)} ` + realce(it.lote) : ''}${
-          it.albaran ? ` · ${esc(t.alb)} ` + realce(it.albaran) : ''}</div>
+        <div class="meta">${[pluVisivel(it.plu) && `${pluVisivel(it.plu)[0]} ${realce(pluVisivel(it.plu)[1])}`,
+          it.lote && `${esc(t.lot)} ${realce(it.lote)}`,
+          it.albaran ? `${esc(t.alb)} ${realce(it.albaran)}` : it.incluido_por && esc(t.addedBy(it.incluido_por))
+        ].filter(Boolean).join(' · ')}</div>
         ${n == null ? '' : `<div class="when">${esc(t.quando(n))}</div>`}
         <button class="out">${esc(t.out)}</button>
       </div>
@@ -484,11 +540,18 @@ $('undo').onclick = async () => {
 /** Janela de confirmação antes de dar baixa. Resolve true/false. */
 function confirmarBaixa(it, origem) {
   const t = T();
-  $('cfTitulo').textContent = t.sellTitle;
-  $('cfTexto').textContent = t.sellText;
-  $('cfProduto').textContent = it.produto;
-  $('cfDetalhe').textContent = [it.plu && 'PLU ' + it.plu, it.lote && `${t.lot} ${it.lote}`,
-    it.caducidad || t.noExp].filter(Boolean).join(' · ');
+  return confirmar({ titulo: t.sellTitle, texto: t.sellText, sim: t.sellYes, produto: it.produto,
+    detalhe: [pluVisivel(it.plu)?.join(' '), it.lote && `${t.lot} ${it.lote}`,
+              it.caducidad || t.noExp].filter(Boolean).join(' · ') }, origem);
+}
+
+/** Janela de confirmação genérica. Resolve true/false. */
+function confirmar({ titulo, texto, sim, produto, detalhe }, origem) {
+  $('cfTitulo').textContent = titulo;
+  $('cfTexto').textContent = texto;
+  $('cfProduto').textContent = produto;
+  $('cfDetalhe').textContent = detalhe || '';
+  $('cfSim').textContent = sim;
   $('confirma').classList.remove('hide');
   $('cfSim').focus();
   return new Promise(resolve => {
@@ -507,6 +570,259 @@ function confirmarBaixa(it, origem) {
   });
 }
 
+/* ───────────────────────── 8c. Adicionar produto (botão +) ────────────── */
+/* Três passos: código de barras -> produto -> validade. O código é opcional.
+   Os relatórios não trazem EAN: a primeira leitura de um código pede o
+   produto, e o servidor guarda a ligação para as próximas. */
+
+/** Como mostrar o plu: 'E'+dígitos é um EAN, 'M'+... é interno (não se mostra). */
+function pluVisivel(plu) {
+  if (!plu) return null;
+  if (/^E\d{8,14}$/.test(plu)) return ['EAN', plu.slice(1)];
+  if (/^M[0-9a-f]+$/.test(plu)) return null;
+  return ['PLU', plu];
+}
+
+/** Dígito de controlo de EAN-8, UPC-A, EAN-13 e GTIN-14. */
+function eanValido(e) {
+  if (!/^(\d{8}|\d{12,14})$/.test(e)) return false;
+  const d = [...e].map(Number), c = d.pop();
+  const s = d.reverse().reduce((a, x, i) => a + x * (i % 2 ? 1 : 3), 0);
+  return (10 - s % 10) % 10 === c;
+}
+
+let novo = { ean: null, produto: null };     // produto: {plu, nome, foto, foto_v} ou {novo: true, nome}
+let fluxo = null, laco = null, leitor = null;
+
+const msgNovo = (id, texto, bom) => { const m = $(id); m.textContent = texto || ''; m.className = 'umsg ' + (bom ? 'ok' : 'bad'); };
+const podeAoVivo = () => !!(window.isSecureContext && navigator.mediaDevices?.getUserMedia);
+
+function iniciarNovo() {
+  novo = { ean: null, produto: null };
+  $('eanManual').value = ''; $('procuraQ').value = ''; $('nomeNovo').value = '';
+  $('procuraRes').innerHTML = '';
+  limparDados();
+  msgNovo('eanMsg', ''); msgNovo('novoMsg', '');
+  desenharNovo();
+}
+function limparDados() {
+  $('novoCad').value = ''; $('semCad').checked = false; $('novoCad').disabled = false;
+  $('novoLote').value = ''; $('novoCx').value = ''; $('novoUn').value = '';
+}
+
+function desenharNovo() {
+  const t = T(), vivo = podeAoVivo();
+  $('escanear').classList.toggle('hide', !vivo);
+  $('fotoCodigo').classList.toggle('sec', vivo);           // sem câmera ao vivo a foto passa a ser o botão principal
+  $('scanDica').textContent = vivo ? t.scanHintLive : `${t.scanNoLive} ${t.scanHintPhoto}`;
+  const p = novo.produto;
+  $('prodEscolhido').classList.toggle('hide', !p);
+  $('procura').classList.toggle('hide', !!p);
+  $('passoDados').classList.toggle('hide', !p);
+  if (p) {
+    const pv = p.novo ? null : pluVisivel(p.plu);
+    const sub = p.novo ? t.newBadge + (novo.ean ? ` · EAN ${novo.ean}` : '') : (pv ? pv.join(' ') : '');
+    $('prodEscolhido').innerHTML = `<div class="prod">
+        ${p.foto ? `<span class="foto tem" style="background-image:url(${urlFoto(p.plu)})"></span>` : ''}
+        <div class="mid"><b>${esc(p.nome)}</b><small>${esc(sub)}</small></div>
+        <button type="button" class="trocar">${esc(t.change)}</button></div>`;
+    $('prodEscolhido').querySelector('.trocar').onclick = () => {
+      novo.produto = null; desenharNovo(); $('procuraQ').focus();
+    };
+  }
+}
+
+/* ── leitura do código ── */
+
+const FORMATOS = ['ean_13', 'ean_8', 'upc_a', 'upc_e'];
+let zxingCarregado = null;
+function carregarZXing() {
+  return zxingCarregado ||= new Promise((ok, falha) => {
+    const s = document.createElement('script');
+    s.src = 'vendor/zxing.min.js'; s.onload = ok; s.onerror = falha;
+    document.head.appendChild(s);
+  });
+}
+
+/** Devolve {detectar(fonte) -> texto|null}. Usa o leitor do navegador quando
+    existe (Chrome no Android); senão a ZXing, que corre em qualquer um. */
+async function obterLeitor() {
+  if (leitor) return leitor;
+  if ('BarcodeDetector' in window) {
+    try {
+      const sup = await BarcodeDetector.getSupportedFormats();
+      const f = FORMATOS.filter(x => sup.includes(x));
+      if (f.length) {
+        const det = new BarcodeDetector({ formats: f });
+        return leitor = { detectar: async fonte => (await det.detect(fonte))[0]?.rawValue || null };
+      }
+    } catch (e) {}
+  }
+  await carregarZXing();
+  const Z = window.ZXing, dicas = new Map();
+  dicas.set(Z.DecodeHintType.POSSIBLE_FORMATS,
+    [Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_A, Z.BarcodeFormat.UPC_E]);
+  dicas.set(Z.DecodeHintType.TRY_HARDER, true);
+  const r = new Z.MultiFormatReader(); r.setHints(dicas);
+  const tela = document.createElement('canvas'), cx = tela.getContext('2d', { willReadFrequently: true });
+  const tentar = (fonte, w, h, rodar) => {
+    tela.width = rodar ? h : w; tela.height = rodar ? w : h;
+    cx.save();
+    if (rodar) { cx.translate(h, 0); cx.rotate(Math.PI / 2); }
+    cx.drawImage(fonte, 0, 0, w, h);
+    cx.restore();
+    const px = cx.getImageData(0, 0, tela.width, tela.height).data;
+    const lum = new Uint8ClampedArray(tela.width * tela.height);
+    for (let i = 0, j = 0; j < lum.length; i += 4, j++) lum[j] = (px[i] * 299 + px[i + 1] * 587 + px[i + 2] * 114) / 1000;
+    try {
+      const bmp = new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.RGBLuminanceSource(lum, tela.width, tela.height)));
+      return r.decode(bmp).getText();
+    } catch (e) { return null; } finally { r.reset(); }
+  };
+  return leitor = {
+    detectar: async (fonte, rodarTambem) => {
+      const W = fonte.videoWidth || fonte.width, H = fonte.videoHeight || fonte.height;
+      const k = Math.min(1, 1600 / Math.max(W, H)), w = Math.round(W * k), h = Math.round(H * k);
+      return tentar(fonte, w, h, false) || (rodarTambem ? tentar(fonte, w, h, true) : null);
+    }
+  };
+}
+
+async function abrirLeitor() {
+  msgNovo('eanMsg', '');
+  try {
+    fluxo = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+  } catch (e) { return msgNovo('eanMsg', T().scanCamErr); }
+  const v = $('video');
+  v.srcObject = fluxo;
+  $('leitor').classList.remove('hide'); $('escanear').classList.add('hide');
+  await v.play().catch(() => {});
+  const det = await obterLeitor().catch(() => null);
+  if (!det) { pararLeitor(); return msgNovo('eanMsg', T().scanFail); }
+  let ocupado = false;
+  laco = setInterval(async () => {
+    if (ocupado || !fluxo || v.readyState < 2) return;
+    ocupado = true;
+    const cod = await det.detectar(v).catch(() => null);
+    ocupado = false;
+    if (cod && fluxo) { navigator.vibrate?.(80); pararLeitor(); usarCodigo(cod); }
+  }, 300);
+}
+
+function pararLeitor() {
+  clearInterval(laco); laco = null;
+  fluxo?.getTracks().forEach(t => t.stop()); fluxo = null;
+  const v = $('video'); if (v) v.srcObject = null;
+  $('leitor')?.classList.add('hide');
+  if (ecra === 'novo') $('escanear').classList.toggle('hide', !podeAoVivo());
+}
+
+$('escanear').onclick = abrirLeitor;
+$('pararLeitor').onclick = pararLeitor;
+$('fotoCodigo').onclick = () => $('codigoFoto').click();
+$('codigoFoto').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  msgNovo('eanMsg', T().scanReading, true);
+  let cod = null;
+  try {
+    const det = await obterLeitor();
+    const img = await createImageBitmap(f, { imageOrientation: 'from-image' });
+    cod = await det.detectar(img, true);
+    img.close?.();
+  } catch (err) {}
+  if (!cod) return msgNovo('eanMsg', T().scanFail);
+  usarCodigo(cod);
+};
+$('eanOk').onclick = () => usarCodigo($('eanManual').value.replace(/\D/g, ''), true);
+$('eanManual').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('eanOk').click(); } };
+
+/** Um código lido ou digitado: pergunta ao servidor se já o conhece. */
+async function usarCodigo(cod, digitado) {
+  const t = T();
+  cod = String(cod).replace(/\D/g, '');
+  // a câmera já valida o dígito de controlo; o que é digitado à mão confere-se aqui
+  if (!/^\d{8,14}$/.test(cod) || (digitado && !eanValido(cod))) return msgNovo('eanMsg', t.eanBad);
+  $('eanManual').value = cod;
+  novo.ean = cod;
+  const r = await api(`api/ean/${cod}`);
+  if (!r) return;
+  if (r.produto) {
+    novo.produto = r.produto;
+    msgNovo('eanMsg', t.eanKnown(cod), true);
+    desenharNovo();
+    $('novoCad').focus();
+  } else {
+    novo.produto = null;
+    msgNovo('eanMsg', t.eanNew(cod), true);
+    desenharNovo();
+    $('procuraQ').focus();
+  }
+}
+
+/* ── escolher ou criar o produto ── */
+
+let relogioProcura = null;
+$('procuraQ').oninput = () => {
+  clearTimeout(relogioProcura);
+  relogioProcura = setTimeout(procurarProdutos, 250);
+};
+async function procurarProdutos() {
+  const q = $('procuraQ').value.trim(), el = $('procuraRes');
+  if (q.length < 2) { el.innerHTML = ''; return; }
+  const r = await api(`api/produtos?q=${encodeURIComponent(q)}`);
+  if (!r || q !== $('procuraQ').value.trim()) return;
+  if (!r.produtos.length) { el.innerHTML = `<div class="dica">${esc(T().prodNone)}</div>`; return; }
+  el.innerHTML = r.produtos.map((p, i) => {
+    const pv = pluVisivel(p.plu);
+    return `<button type="button" class="prod" data-i="${i}">
+      ${p.foto ? `<span class="foto tem" style="background-image:url(${urlFoto(p.plu)})"></span>` : ''}
+      <span class="mid"><b>${esc(p.nome)}</b><small>${pv ? esc(pv.join(' ')) : ''}</small></span></button>`;
+  }).join('');
+  el.querySelectorAll('.prod').forEach(b => b.onclick = () => {
+    novo.produto = r.produtos[+b.dataset.i];
+    desenharNovo(); $('novoCad').focus();
+  });
+}
+$('criarNovo').onclick = () => {
+  const nome = $('nomeNovo').value.trim();
+  if (nome.length < 2) return $('nomeNovo').focus();
+  novo.produto = { novo: true, nome };
+  desenharNovo(); $('novoCad').focus();
+};
+$('nomeNovo').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('criarNovo').click(); } };
+
+/* ── validade e gravar ── */
+
+$('semCad').onchange = () => { $('novoCad').disabled = $('semCad').checked; if ($('semCad').checked) $('novoCad').value = ''; };
+
+$('passoDados').onsubmit = async e => {
+  e.preventDefault();
+  const t = T(), p = novo.produto;
+  if (!p) return;
+  const iso = $('novoCad').value;                       // AAAA-MM-DD do input de data
+  if (!iso && !$('semCad').checked) { msgNovo('novoMsg', t.expMissing); return $('novoCad').focus(); }
+  const corpo = {
+    ean: novo.ean, caducidad: iso ? iso.split('-').reverse().join('/') : null,
+    lote: $('novoLote').value, cajas: $('novoCx').value, unidades: $('novoUn').value,
+    ...(p.novo ? { nome: p.nome } : { plu: p.plu })
+  };
+  let r = await pedidoUser('api/lotes/manual', json('POST', corpo));
+  if (r.erro === 'ja_existe') {
+    const sim = await confirmar({ titulo: t.dupTitle, texto: t.dupText, sim: t.dupYes, produto: p.nome,
+      detalhe: [corpo.lote && `${t.lot} ${corpo.lote}`, corpo.caducidad || t.noExp].filter(Boolean).join(' · ') });
+    if (!sim) return;
+    r = await pedidoUser('api/lotes/manual', json('POST', { ...corpo, forcar: true }));
+  }
+  if (r.erro) return msgNovo('novoMsg', t.addErr[r.erro] || t.errNet);
+  iniciarNovo();
+  const l = await api('api/lotes');                    // a lista vem ordenada pela validade
+  if (l) lotes = l.lotes;
+  msgNovo('novoMsg', t.added(r.lote.produto), true);
+  window.scrollTo(0, 0);
+};
+
 /* ───────────────────────── 8b. Vendidos ───────────────────────────────── */
 /* Os últimos 300, com quem os marcou. Desfazer daqui serve para enganos
    que só se notam depois de passar o aviso de 6 segundos. */
@@ -524,7 +840,7 @@ function desenharVendidos() {
   el.innerHTML = vendidos.map(it => `<article class="vend" data-id="${it.id}">
       <div class="mid">
         <h3>${esc(it.produto)}</h3>
-        <div class="meta">${[it.plu && 'PLU ' + esc(it.plu), it.lote && esc(t.lot) + ' ' + esc(it.lote),
+        <div class="meta">${[pluVisivel(it.plu) && esc(pluVisivel(it.plu).join(' ')), it.lote && esc(t.lot) + ' ' + esc(it.lote),
           it.caducidad && esc(it.caducidad)].filter(Boolean).join(' · ')}</div>
         <div class="quem">${esc(it.vendido_por ? t.soldBy(it.vendido_por, quando(it.vendido_em)) : t.soldWhen(quando(it.vendido_em)))}</div>
       </div>

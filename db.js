@@ -58,12 +58,23 @@ CREATE TABLE IF NOT EXISTS utilizadores (
 
 CREATE INDEX IF NOT EXISTS i_lotes_abertos ON lotes (vendido_em, caducidad);
 CREATE INDEX IF NOT EXISTS i_lotes_plu     ON lotes (plu);
+
+/* Código de barras (EAN) -> produto. Os relatórios não trazem o EAN, por isso
+   a app aprende-o: a primeira vez que um código é lido, alguém diz a que
+   produto pertence. Produtos criados à mão, sem PLU, recebem plu 'E'+ean
+   (ou 'M'+aleatório sem código), para terem foto e pesquisa como os outros. */
+CREATE TABLE IF NOT EXISTS eans (
+  ean        TEXT PRIMARY KEY,
+  plu        TEXT NOT NULL,
+  criado_em  TEXT NOT NULL,
+  criado_por TEXT
+);
 `);
 
 /* Colunas acrescentadas depois da primeira versão: bases antigas recebem-nas
    aqui, sem perder nada. Guarda-se o nome, não o id, para o registo continuar
    legível mesmo que a conta seja apagada. */
-for (const [tabela, coluna] of [['lotes', 'vendido_por'], ['produtos', 'foto_por'], ['utilizadores', 'foto_em'], ['relatorios', 'importado_por']])
+for (const [tabela, coluna] of [['lotes', 'vendido_por'], ['produtos', 'foto_por'], ['utilizadores', 'foto_em'], ['relatorios', 'importado_por'], ['lotes', 'incluido_por']])
   if (!db.prepare(`SELECT 1 FROM pragma_table_info(?) WHERE name = ?`).get(tabela, coluna))
     db.exec(`ALTER TABLE ${tabela} ADD COLUMN ${coluna} TEXT`);
 
@@ -94,6 +105,21 @@ const q = {
     ON CONFLICT (plu) DO UPDATE SET nome = excluded.nome`),
   porFoto: db.prepare(`UPDATE produtos SET foto = ?, foto_em = ?, foto_por = ? WHERE plu = ?`),
   umProduto: db.prepare(`SELECT * FROM produtos WHERE plu = ?`),
+  todosProdutos: db.prepare(`SELECT plu, nome, foto, foto_em FROM produtos ORDER BY nome`),
+
+  porEan: db.prepare(`SELECT e.ean, p.plu, p.nome, p.foto, p.foto_em
+    FROM eans e JOIN produtos p ON p.plu = e.plu WHERE e.ean = ?`),
+  ligarEan: db.prepare(`INSERT INTO eans (ean, plu, criado_em, criado_por) VALUES (?, ?, ?, ?)
+    ON CONFLICT (ean) DO UPDATE SET plu = excluded.plu, criado_em = excluded.criado_em,
+      criado_por = excluded.criado_por`),
+  eansDoProduto: db.prepare(`SELECT ean FROM eans WHERE plu = ?`),
+
+  // lotes incluídos à mão não têm albarán
+  manualIgual: db.prepare(`SELECT id FROM lotes WHERE albaran IS NULL AND vendido_em IS NULL
+    AND plu = ? AND IFNULL(caducidad, '') = IFNULL(?, '') AND IFNULL(lote, '') = IFNULL(?, '')`),
+  inserirManual: db.prepare(`INSERT INTO lotes
+    (chave, plu, produto, lote, albaran, caducidad, cajas, unidades, estado, importado_em, incluido_por)
+    VALUES (@chave, @plu, @produto, @lote, NULL, @caducidad, @cajas, @unidades, 'ok', @importado_em, @incluido_por)`),
 
   vender:  db.prepare(`UPDATE lotes SET vendido_em = ?, vendido_por = ? WHERE id = ? AND vendido_em IS NULL`),
   repor:   db.prepare(`UPDATE lotes SET vendido_em = NULL, vendido_por = NULL WHERE id = ?`),
@@ -157,10 +183,22 @@ const importar = db.transaction((cab, itens, ficheiro, por) => {
   return { novos, atualizados };
 });
 
+/** Um lote incluído à mão (botão +). d.plu já tem de existir em produtos. */
+const incluirManual = db.transaction(d => {
+  const agora = new Date().toISOString();
+  if (d.ean) q.ligarEan.run(d.ean, d.plu, agora, d.por);
+  const r = q.inserirManual.run({
+    // único por inclusão: o mesmo produto pode entrar duas vezes de propósito
+    chave: `manual|${d.plu}|${d.lote || ''}|${d.caducidad || ''}|${agora}|${Math.random().toString(36).slice(2, 8)}`,
+    plu: d.plu, produto: d.produto, lote: d.lote, caducidad: d.caducidad,
+    cajas: d.cajas, unidades: d.unidades, importado_em: agora, incluido_por: d.por });
+  return r.lastInsertRowid;
+});
+
 const apagarRelatorio = db.transaction(albaran => {
   const n = q.apagarLotes.run(albaran).changes;
   q.apagarRel.run(albaran);
   return n;
 });
 
-module.exports = { db, q, importar, apagarRelatorio, DIR, FOTOS, AVATARES };
+module.exports = { db, q, importar, incluirManual, apagarRelatorio, DIR, FOTOS, AVATARES };

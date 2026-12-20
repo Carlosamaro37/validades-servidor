@@ -135,6 +135,7 @@ mark{background:#fde68a;color:#3b2a00;border-radius:3px;padding:0 1px}
   <div id="toast" class="hide"><span id="toastMsg"></span><button id="undo" data-i18n="undo"></button></div>
   <div id="fab"><button class="btn sec" id="verVendidos" data-i18n="soldBtn"></button><button class="btn" id="imp" data-i18n="importBtn"></button></div>
 </main>
+<button id="mais" class="hide" data-i18n-aria="addAria"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
 
 <style>
 #importar .drop{background:var(--card);border:2px dashed var(--line);border-radius:var(--r);padding:28px 18px;text-align:center}
@@ -269,6 +270,79 @@ h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--
     </div>
   </div>
 </div>
+
+<style>
+#mais{position:fixed;z-index:20;right:max(16px,calc((100vw - 720px) / 2 + 16px));bottom:calc(var(--sab) + 20px);width:60px;height:60px;border-radius:50%;background:var(--brand);color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.28);display:flex;align-items:center;justify-content:center}
+#mais.alto{bottom:calc(var(--sab) + 88px)}
+#mais svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
+@media(prefers-color-scheme:dark){#mais{color:#2a1b02}}
+#lista:has(#toast:not(.hide)) ~ #mais{display:none}
+#novo .cartao{margin-bottom:12px}
+#novo .cartao>strong{font-size:15px}
+#novo .dica{color:var(--mut);font-size:12.5px;line-height:1.5}
+#novo .linha{display:flex;gap:8px}
+#novo .linha input{flex:1;min-width:0}
+#novo .linha .btn{padding:11px 14px;font-size:14px}
+#novo label{display:grid;gap:5px;font-size:13px;font-weight:600;color:var(--mut)}
+#novo .dois{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+#novo .chk{display:flex;align-items:center;gap:8px;color:var(--ink);font-weight:500}
+#novo .chk input{width:20px;height:20px;padding:0}
+#leitor{position:relative;border-radius:12px;overflow:hidden;background:#000}
+#leitor video{display:block;width:100%;max-height:55vh;object-fit:cover}
+#leitor .mira{position:absolute;left:10%;right:10%;top:38%;height:24%;border:3px solid rgba(255,255,255,.9);border-radius:12px;box-shadow:0 0 0 999px rgba(0,0,0,.35);pointer-events:none}
+#leitor .btn{position:absolute;left:12px;right:12px;bottom:12px}
+.prod{display:flex;align-items:center;gap:11px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:left;width:100%}
+.prod .foto{width:46px;height:46px}
+.prod b{display:block;font-size:15px;line-height:1.3}
+.prod small{color:var(--mut);font-size:12.5px}
+.prod .mid{flex:1;min-width:0}
+#procuraRes{display:grid;gap:6px}
+#procuraRes .prod{cursor:pointer}
+#prodEscolhido .trocar{color:var(--brand);font-weight:650;font-size:13px;padding:6px}
+</style>
+<main id="novo" class="wrap hide">
+  <section class="cartao">
+    <strong data-i18n="addScanTitle"></strong>
+    <div id="leitor" class="hide">
+      <video id="video" playsinline muted></video><div class="mira"></div>
+      <button class="btn sec" id="pararLeitor" data-i18n="cancel"></button>
+    </div>
+    <button class="btn full" id="escanear" data-i18n="scanBtn"></button>
+    <button class="btn sec full" id="fotoCodigo" data-i18n="scanPhotoBtn"></button>
+    <div class="linha">
+      <input id="eanManual" inputmode="numeric" autocomplete="off" maxlength="14" data-i18n-ph="eanPh">
+      <button class="btn sec" id="eanOk" data-i18n="eanSearch"></button>
+    </div>
+    <small class="dica" id="scanDica"></small>
+  </section>
+  <div id="eanMsg" class="umsg"></div>
+  <section class="cartao" id="passoProduto">
+    <strong data-i18n="addProdTitle"></strong>
+    <div id="prodEscolhido" class="hide"></div>
+    <div id="procura">
+      <input type="search" id="procuraQ" autocomplete="off" data-i18n-ph="prodSearchPh">
+      <div id="procuraRes"></div>
+      <small class="dica" data-i18n="newProdHint"></small>
+      <div class="linha">
+        <input id="nomeNovo" autocomplete="off" data-i18n-ph="newProdPh">
+        <button class="btn sec" id="criarNovo" data-i18n="newProdBtn"></button>
+      </div>
+    </div>
+  </section>
+  <form class="cartao hide" id="passoDados">
+    <strong data-i18n="addDataTitle"></strong>
+    <label><span data-i18n="expLabel"></span><input type="date" id="novoCad"></label>
+    <label class="chk"><input type="checkbox" id="semCad"><span data-i18n="noExp"></span></label>
+    <label><span data-i18n="lotLabel"></span><input id="novoLote" autocomplete="off" maxlength="64"></label>
+    <div class="dois">
+      <label><span data-i18n="boxLabel"></span><input id="novoCx" inputmode="decimal" maxlength="10"></label>
+      <label><span data-i18n="unitLabel"></span><input id="novoUn" inputmode="decimal" maxlength="10"></label>
+    </div>
+    <button class="btn full" type="submit" data-i18n="addBtn"></button>
+  </form>
+  <div id="novoMsg" class="umsg"></div>
+</main>
+<input type="file" id="codigoFoto" accept="image/*" capture="environment" hidden>
 
 <input type="file" id="camara" accept="image/*" capture="environment" hidden>
 <input type="file" id="galeria" accept="image/*" hidden>

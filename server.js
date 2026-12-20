@@ -5,7 +5,7 @@ const express = require('express');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { q, importar, apagarRelatorio, FOTOS, AVATARES } = require('./db');
+const { q, importar, incluirManual, apagarRelatorio, FOTOS, AVATARES } = require('./db');
 
 const PORTA = +(process.env.PORT || 3000);
 const SENHA = process.env.SENHA || '';
@@ -212,6 +212,7 @@ const paraFora = l => ({
   id: l.id, plu: l.plu, produto: l.produto, lote: l.lote, albaran: l.albaran,
   caducidad: l.caducidad, cajas: l.cajas, unidades: l.unidades, estado: l.estado,
   importado_em: l.importado_em, vendido_em: l.vendido_em, vendido_por: l.vendido_por,
+  incluido_por: l.incluido_por,
   foto: l.foto ? true : false, foto_por: l.foto ? l.foto_por : null,
   foto_v: l.foto ? Date.parse(l.foto_em) || null : null   // muda quando a foto muda: fura a cache
 });
@@ -227,6 +228,69 @@ app.post('/api/lotes/:id/vendido', autenticado, (req, res) => {
   const r = q.vender.run(new Date().toISOString(), req.utilizador.nome, +req.params.id);
   if (!r.changes) return res.status(404).json({ erro: 'nao_encontrado' });
   res.json({ ok: true });
+});
+
+/* ── incluir à mão, com leitura do código de barras ───────────────────── */
+
+const eanOk = e => /^\d{8,14}$/.test(e || '');
+const normal = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const produtoFora = p => p && { plu: p.plu, nome: p.nome, foto: !!p.foto,
+  foto_v: p.foto ? Date.parse(p.foto_em) || null : null };
+
+/** Data DD/MM/AAAA que existe mesmo (não 31/02). */
+function dataOk(s) {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s || '');
+  if (!m) return false;
+  const d = new Date(Date.UTC(+m[3], +m[2] - 1, +m[1]));
+  return d.getUTCDate() === +m[1] && d.getUTCMonth() === +m[2] - 1;
+}
+
+app.get('/api/ean/:ean', autenticado, (req, res) => {
+  if (!eanOk(req.params.ean)) return res.status(400).json({ erro: 'ean_invalido' });
+  res.json({ ean: req.params.ean, produto: produtoFora(q.porEan.get(req.params.ean)) || null });
+});
+
+// procura para ligar um código novo a um produto que já veio nos relatórios
+app.get('/api/produtos', autenticado, (req, res) => {
+  const termos = normal(req.query.q).split(/\s+/).filter(Boolean);
+  if (!termos.length) return res.json({ produtos: [] });
+  const achados = q.todosProdutos.all()
+    .filter(p => { const alvo = normal(`${p.nome} ${p.plu}`); return termos.every(t => alvo.includes(t)); })
+    .slice(0, 20).map(produtoFora);
+  res.json({ produtos: achados });
+});
+
+app.post('/api/lotes/manual', autenticado, express.json({ limit: '4kb' }), (req, res) => {
+  const b = req.body || {};
+  const ean = b.ean ? String(b.ean).trim() : null;
+  if (ean && !eanOk(ean)) return res.status(400).json({ erro: 'ean_invalido' });
+
+  // qual é o produto: um que já existe (plu), um novo (nome) ou o que o código já conhece
+  let produto;
+  if (b.plu) {
+    produto = q.umProduto.get(String(b.plu));
+    if (!produto) return res.status(404).json({ erro: 'produto_desconhecido' });
+  } else if (String(b.nome || '').trim().length >= 2) {
+    const nome = String(b.nome).trim().slice(0, 300);
+    let plu = ean ? `E${ean}` : null;
+    while (!plu || (!ean && q.umProduto.get(plu))) plu = 'M' + crypto.randomBytes(5).toString('hex');
+    q.produto.run(plu, nome);
+    produto = q.umProduto.get(plu);
+  } else if (ean && q.porEan.get(ean)) {
+    produto = q.umProduto.get(q.porEan.get(ean).plu);
+  } else return res.status(400).json({ erro: 'sem_produto' });
+
+  const caducidad = b.caducidad ? String(b.caducidad) : null;
+  if (caducidad && !dataOk(caducidad)) return res.status(400).json({ erro: 'data_invalida' });
+  const curto = (v, n) => v == null || String(v).trim() === '' ? null : String(v).trim().slice(0, n);
+  const lote = curto(b.lote, 64);
+
+  const igual = q.manualIgual.get(produto.plu, caducidad, lote);
+  if (igual && !b.forcar) return res.status(409).json({ erro: 'ja_existe', id: igual.id });
+
+  const id = incluirManual({ ean, plu: produto.plu, produto: produto.nome, lote, caducidad,
+    cajas: curto(b.cajas, 10), unidades: curto(b.unidades, 10), por: req.utilizador.nome });
+  res.json({ ok: true, lote: paraFora(q.porId.get(id)) });
 });
 
 app.post('/api/lotes/:id/repor', autenticado, (req, res) => {

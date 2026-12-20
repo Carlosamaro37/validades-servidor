@@ -146,6 +146,24 @@ a funcionar inteiramente offline.
 Se vier a ser um problema, o caminho é uma fila de escrita local — guardar as
 marcações por enviar e sincronizá-las quando a rede voltar.
 
+## Incluir produtos à mão (botão +)
+
+O botão redondo **+** na lista abre três passos: código de barras, produto e
+validade. Admin e reponedor podem usar; fica gravado quem incluiu.
+
+- **Leitura do código:** com HTTPS a câmera lê ao vivo; sem HTTPS (por exemplo
+  pelo IP da rede local) os navegadores não deixam abrir a câmera ao vivo, e a
+  app oferece tirar uma foto do código. Também se pode digitar o número.
+  Usa o leitor do próprio navegador quando existe (Chrome no Android) e, nos
+  outros, a [ZXing](https://github.com/zxing-js/library) (Apache-2.0), em
+  `public/vendor/zxing.min.js`, que só é carregada quando é precisa.
+- **Os relatórios não trazem o EAN.** Na primeira vez que um código é lido,
+  escolhe-se o produto entre os que vieram nos relatórios, ou cria-se um novo.
+  A ligação fica na tabela `eans` e da próxima vez o produto aparece sozinho.
+- Produtos criados à mão recebem `plu = 'E' + ean` (ou `'M' + aleatório` sem
+  código), para terem foto e pesquisa como os outros. Na lista aparecem como
+  "EAN …" e com "Añadido por …" no lugar do albarán.
+
 ## A API
 
 Tudo abaixo de `/api/` pede sessão, menos `login` e `sessao`.
@@ -174,6 +192,9 @@ Tudo abaixo de `/api/` pede sessão, menos `login` e `sessao`.
 | GET | `/api/produtos/:plu/foto` | devolve a imagem |
 | DELETE | `/api/produtos/:plu/foto` | apaga a foto |
 | GET | `/api/caducados` | produtos que caducam sem sair |
+| GET | `/api/ean/:ean` | a que produto pertence um código de barras (`produto: null` se ainda não se conhece) |
+| GET | `/api/produtos?q=` | procura produtos por nome ou PLU, sem ligar a acentos |
+| POST | `/api/lotes/manual` | `{ean?, plu \| nome, caducidad?, lote?, cajas?, unidades?, forcar?}` inclui um lote à mão; `409 ja_existe` se o mesmo produto, validade e lote já está na lista |
 
 O `:plu` é validado contra `^[A-Za-z0-9_-]{1,32}$` antes de tocar no disco, para
 que não se possa escrever fora da pasta das fotos.
