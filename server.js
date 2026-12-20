@@ -5,7 +5,7 @@ const express = require('express');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { db, q, importar, incluirManual, apagarRelatorio, apagarCategoria, fundirProduto, FOTOS, AVATARES } = require('./db');
+const { db, q, importar, eliminarLote, incluirManual, apagarRelatorio, apagarCategoria, fundirProduto, FOTOS, AVATARES } = require('./db');
 
 const PORTA = +(process.env.PORT || 3000);
 const SENHA = process.env.SENHA || '';
@@ -226,6 +226,12 @@ app.get('/api/lotes', autenticado, (req, res) => {
   // o histórico (quem marcou o quê) é só para o administrador
   if (vendidos && req.utilizador.papel !== 'admin') return res.status(403).json({ erro: 'sem_permissao' });
   res.json({ lotes: (vendidos ? q.vendidos : q.abertos).all().map(paraFora) });
+});
+
+// eliminar um item da lista (engano, produto que não devia estar): só administrador
+app.delete('/api/lotes/:id', soAdmin, (req, res) => {
+  if (!eliminarLote(+req.params.id)) return res.status(404).json({ erro: 'nao_encontrado' });
+  res.json({ ok: true });
 });
 
 app.post('/api/lotes/:id/vendido', autenticado, (req, res) => {

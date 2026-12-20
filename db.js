@@ -225,6 +225,9 @@ const q = {
     cajas = @cajas, unidades = @unidades, estado = @estado, importado_em = @importado_em WHERE id = @id`),
   linhaDoLote: db.prepare(`UPDATE albaran_linhas SET lote_id = ? WHERE id = ?`),
   apagarLote: db.prepare(`DELETE FROM lotes WHERE id = ?`),
+  // lote_id 0 = item eliminado pelo administrador: a linha fica no histórico do
+  // albarán, mas não cobre nada (não volta sozinho ao apagar outro albarán)
+  linhaEliminada: db.prepare(`UPDATE albaran_linhas SET lote_id = 0 WHERE lote_id = ?`),
   apagarLinhas: db.prepare(`DELETE FROM albaran_linhas WHERE albaran = ?`),
 
   utilizadores: db.prepare(`SELECT id, nome, papel, criado_em, foto_em FROM utilizadores ORDER BY nome`),
@@ -344,4 +347,11 @@ const apagarRelatorio = db.transaction(albaran => {
   return { apagados, passados };
 });
 
-module.exports = { db, q, importar, incluirManual, apagarRelatorio, apagarCategoria, fundirProduto, DIR, FOTOS, AVATARES };
+/** Eliminar um item da lista (só administrador). */
+const eliminarLote = db.transaction(id => {
+  const n = q.apagarLote.run(id).changes;
+  if (n) q.linhaEliminada.run(id);
+  return n;
+});
+
+module.exports = { db, q, importar, eliminarLote, incluirManual, apagarRelatorio, apagarCategoria, fundirProduto, DIR, FOTOS, AVATARES };

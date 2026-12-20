@@ -189,6 +189,9 @@ const I18N = {
     soldBtn: 'Vendidos', soldTitle: 'Vendidos', soldNote: 'Los últimos 300 marcados como vendidos.',
     soldEmpty: 'Todavía no se ha marcado nada como vendido.', soldBy: (n, d) => `Vendido por ${n} · ${d}`,
     soldWhen: d => `Vendido · ${d}`, restore: 'Deshacer',
+    delBtn: 'Eliminar', delTitle: '¿Eliminar este producto de la lista?',
+    delText: 'Se borra de la lista sin pasar por vendidos y no se puede deshacer. Úsalo solo para errores.',
+    delDone: p => `“${p}” eliminado de la lista`, delErr: 'No se ha podido eliminar.',
     sellTitle: '¿Dar de baja este producto?',
     sellText: 'Se marcará como vendido y saldrá de la lista de caducidades. Podrás deshacerlo durante unos segundos.',
     sellYes: 'Dar de baja',
@@ -307,6 +310,9 @@ const I18N = {
     soldBtn: 'Vendidos', soldTitle: 'Vendidos', soldNote: 'Os últimos 300 marcados como vendidos.',
     soldEmpty: 'Ainda não foi marcado nada como vendido.', soldBy: (n, d) => `Vendido por ${n} · ${d}`,
     soldWhen: d => `Vendido · ${d}`, restore: 'Desfazer',
+    delBtn: 'Eliminar', delTitle: 'Eliminar este produto da lista?',
+    delText: 'Sai da lista sem passar pelos vendidos e não dá para desfazer. Use só para enganos.',
+    delDone: p => `“${p}” eliminado da lista`, delErr: 'Não foi possível eliminar.',
     sellTitle: 'Dar baixa neste produto?',
     sellText: 'Ele será marcado como vendido e sairá da lista de validades. Você poderá desfazer durante alguns segundos.',
     sellYes: 'Dar baixa',
@@ -604,6 +610,7 @@ function desenhar() {
           <button class="out">${esc(t.out)}</button>
           ${it.plu ? botaoCategoria(it) : ''}
           ${it.comentario ? '' : `<button class="notaBtn">${BALAO}${esc(t.noteBtn)}</button>`}
+          ${eAdmin() ? `<button class="delBtn">${esc(t.delBtn)}</button>` : ''}
         </div>
       </div>
       <div class="right">
@@ -625,6 +632,12 @@ function desenhar() {
       const it = lotes.find(x => x.id === +el.dataset.id);
       if (it && await confirmarBaixa(it, ev.currentTarget)) vender(it.id);
     };
+    el.querySelector('.delBtn')?.addEventListener('click', async ev => {
+      const it = lotes.find(x => x.id === +el.dataset.id);
+      if (it && await confirmar({ titulo: t.delTitle, texto: t.delText, sim: t.delBtn, produto: it.produto,
+        detalhe: [it.caducidad || t.noExp, it.lote && `${t.lot} ${it.lote}`, it.albaran && `${t.alb} ${it.albaran}`].filter(Boolean).join(' · ')
+      }, ev.currentTarget)) eliminar(it);
+    });
     el.querySelector('.foto')?.addEventListener('click', ev => {
       pluFoto = ev.currentTarget.dataset.plu;
       const it = lotes.find(x => x.id === +el.dataset.id);
@@ -644,9 +657,22 @@ async function vender(id) {
   if (!r) { lotes.splice(i, 0, it); desenhar(); return; }
   desfazer = { it, i };
   $('toastMsg').textContent = T().outDone(it.produto);
+  $('undo').classList.remove('hide');
   $('toast').classList.remove('hide');
   clearTimeout(relogio);
   relogio = setTimeout(() => { $('toast').classList.add('hide'); desfazer = null; }, 6000);
+}
+
+async function eliminar(it) {
+  if (!await api(`api/lotes/${it.id}`, { method: 'DELETE' })) return;
+  lotes = lotes.filter(x => x !== it);
+  desenhar();
+  desfazer = null;                                       // não há desfazer: o aviso só confirma
+  $('toastMsg').textContent = T().delDone(it.produto);
+  $('undo').classList.add('hide');
+  $('toast').classList.remove('hide');
+  clearTimeout(relogio);
+  relogio = setTimeout(() => { $('toast').classList.add('hide'); $('undo').classList.remove('hide'); }, 4000);
 }
 
 $('undo').onclick = async () => {
