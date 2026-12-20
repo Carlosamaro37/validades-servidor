@@ -135,7 +135,7 @@ mark{background:#fde68a;color:#3b2a00;border-radius:3px;padding:0 1px}
   <div id="classAviso" class="hide"></div>
   <div id="rows"></div>
   <div id="toast" class="hide"><span id="toastMsg"></span><button id="undo" data-i18n="undo"></button></div>
-  <div id="fab"><button class="btn sec" id="verVendidos" data-i18n="soldBtn"></button><button class="btn" id="imp" data-i18n="importBtn"></button></div>
+  <div id="fab"><button class="btn sec" id="verVendidos" data-i18n="soldBtn"></button><button class="btn sec" id="verProdutos" data-i18n="prodsBtn"></button><button class="btn" id="imp" data-i18n="importBtn"></button></div>
 </main>
 <button id="mais" class="hide" data-i18n-aria="addAria"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
 
@@ -344,6 +344,9 @@ h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--
         <input id="nomeNovo" autocomplete="off" data-i18n-ph="newProdPh">
         <button class="btn sec" id="criarNovo" data-i18n="newProdBtn"></button>
       </div>
+      <div class="linha">
+        <input id="pluNovo" autocomplete="off" maxlength="32" inputmode="numeric" data-i18n-ph="newPluPh">
+      </div>
     </div>
   </section>
   <form class="cartao hide" id="passoDados">
@@ -413,6 +416,48 @@ h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--
 <main id="classificar" class="wrap hide">
   <p class="topo" id="clTopo"></p>
   <div id="clLista"></div>
+</main>
+
+<style>
+#fab .btn{padding:14px 10px;font-size:15px}
+#produtos .filtros{display:flex;gap:7px;overflow-x:auto;margin:0 -14px 12px;padding:0 14px 2px;scrollbar-width:none}
+#produtos .filtros::-webkit-scrollbar{display:none}
+#produtos .filtros button{flex:0 0 auto;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:13px;font-weight:600;white-space:nowrap}
+#produtos .filtros button small{color:var(--mut);font-variant-numeric:tabular-nums}
+#produtos .filtros button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#produtos .filtros button[aria-pressed=true] small{color:inherit;opacity:.75}
+#produtos .resumo{color:var(--mut);font-size:13px;margin:0 0 10px}
+.cprod{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 12px;margin-bottom:7px}
+.cprod .cab{display:flex;gap:11px;align-items:flex-start}
+.cprod .foto{width:54px;height:54px}
+.cprod .mid{flex:1;min-width:0}
+.cprod h3{margin:0 0 2px;font-size:15px;font-weight:620;line-height:1.3}
+.cprod .meta{color:var(--mut);font-size:12px;line-height:1.5;word-break:break-word}
+.cprod .acoesIt{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-top:7px}
+.cprod .cat{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:5px 9px;font-size:12px;font-weight:600;color:var(--ink)}
+.cprod .cat .ponto{width:8px;height:8px}
+.cprod .cat.sem{border-style:dashed;color:var(--mut)}
+.cprod .abrir{border:1px solid var(--line);background:var(--bg);border-radius:9px;padding:5px 10px;font-size:12.5px;font-weight:600}
+.cprod .manual{display:inline-block;background:var(--warn-bg);color:var(--warn);border-radius:6px;padding:1px 6px;font-size:11px;font-weight:700;margin-left:4px}
+.cprod .det{border-top:1px solid var(--line);margin-top:10px;padding-top:10px;display:grid;gap:8px}
+.cprod .det .linha{display:flex;gap:7px}
+.cprod .det input{flex:1;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:9px 10px;font-size:15px}
+.cprod .det .btn{padding:9px 12px;font-size:13.5px}
+.cprod .eans{display:flex;gap:6px;flex-wrap:wrap}
+.cprod .eans span{display:inline-flex;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-size:12.5px;font-variant-numeric:tabular-nums}
+.cprod .eans button{color:var(--bad);font-weight:700;padding:0 2px}
+.cprod .det small{color:var(--mut);font-size:12px;line-height:1.45}
+.cprod .msg{font-size:13px;font-weight:600}
+.cprod .msg.bad{color:var(--bad)}.cprod .msg.ok{color:var(--ok)}
+</style>
+<main id="produtos" class="wrap hide">
+  <div class="search">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+    <input type="search" id="cq" autocomplete="off" spellcheck="false" data-i18n-ph="catalogSearchPh">
+  </div>
+  <div class="filtros" id="cfiltros"></div>
+  <p class="resumo" id="cresumo"></p>
+  <div id="clista"></div>
 </main>
 
 <input type="file" id="codigoFoto" accept="image/*" capture="environment" hidden>

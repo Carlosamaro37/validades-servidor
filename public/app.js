@@ -219,7 +219,21 @@ const I18N = {
     classDone: 'Todos los productos de la lista tienen categoría.', backList: 'Volver a la lista',
     classAll: n => `Poner los ${n} que faltan en:`, classAllConfirm: (n, c) => `¿Poner los ${n} productos que faltan en «${c}»?`,
     classImport: n => n === 1 ? 'Clasificar 1 producto sin categoría' : `Clasificar ${n} productos sin categoría`,
-    pickCat: 'Elegir categoría', catReq: 'Categoría (obligatoria)', catChoose: '— Elige la categoría —',
+    pickCat: 'Elegir categoría',
+    prodsBtn: 'Productos', prodsTitle: 'Productos', catalogSearchPh: 'Buscar por nombre, PLU o EAN',
+    cfAll: 'Todos', cfNoPhoto: 'Sin foto', cfNoEan: 'Sin EAN', cfNoCat: 'Sin categoría', cfManual: 'Creados a mano',
+    cTotal: (n, mostr) => (n === 1 ? '1 producto' : `${n} productos`) + (mostr < n ? ` · se muestran ${mostr}, busca para afinar` : ''),
+    cEntradas: n => n === 1 ? '1 entrada' : `${n} entradas`, cUltima: d => `última ${d}`,
+    cManual: 'Sin PLU', cEdit: 'Editar', cEans: 'Códigos EAN', cNoEans: 'Ningún EAN vinculado todavía.',
+    cAddEanPh: 'Escanea o escribe un EAN', cAddEan: 'Vincular', cEanAdded: 'EAN vinculado.',
+    cEanOther: p => `Ese EAN ya es de «${p}». ¿Pasarlo a este producto?`, cEanMove: 'Pasar a este',
+    cUnlink: e => `¿Desvincular el EAN ${e}?`, cUnlinkYes: 'Desvincular',
+    cFuseTitle: 'Vincular al PLU del albarán', cFuseHint: 'Este producto se creó a mano y no tiene PLU. Escribe su PLU (está en la etiqueta y en el albarán): la foto, los EAN, la categoría y los lotes pasan a ese PLU, y los próximos albaranes ya los traen.',
+    cFusePh: 'PLU', cFuseBtn: 'Vincular', cFuseConfirm: p => `¿Pasar este producto al PLU ${p}?`,
+    cFuseText: 'La foto, los EAN, la categoría y los lotes pasan a ese PLU. Si ese PLU ya tiene foto, se queda la suya.',
+    cFused: (p, n) => `Vinculado al PLU ${p} (${n}).`,
+    cErr: { ean_invalido: 'EAN no válido.', plu_invalido: 'PLU no válido.', nao_manual: 'Solo se pueden vincular productos creados a mano.' },
+    newPluPh: 'PLU (opcional, de la etiqueta)', catReq: 'Categoría (obligatoria)', catChoose: '— Elige la categoría —',
     catMissing: 'Elige la categoría del producto.',
     addedBy: n => `Añadido por ${n}`,
     prodPhotoCam: 'Hacer foto', prodPhotoGal: 'Galería', prodPhotoAria: 'Foto del producto',
@@ -318,7 +332,21 @@ const I18N = {
     classDone: 'Todos os produtos da lista têm categoria.', backList: 'Voltar à lista',
     classAll: n => `Pôr os ${n} que faltam em:`, classAllConfirm: (n, c) => `Pôr os ${n} produtos que faltam em «${c}»?`,
     classImport: n => n === 1 ? 'Classificar 1 produto sem categoria' : `Classificar ${n} produtos sem categoria`,
-    pickCat: 'Escolher categoria', catReq: 'Categoria (obrigatória)', catChoose: '— Escolha a categoria —',
+    pickCat: 'Escolher categoria',
+    prodsBtn: 'Produtos', prodsTitle: 'Produtos', catalogSearchPh: 'Buscar por nome, PLU ou EAN',
+    cfAll: 'Todos', cfNoPhoto: 'Sem foto', cfNoEan: 'Sem EAN', cfNoCat: 'Sem categoria', cfManual: 'Criados à mão',
+    cTotal: (n, mostr) => (n === 1 ? '1 produto' : `${n} produtos`) + (mostr < n ? ` · mostrando ${mostr}, busque para afinar` : ''),
+    cEntradas: n => n === 1 ? '1 entrada' : `${n} entradas`, cUltima: d => `última ${d}`,
+    cManual: 'Sem PLU', cEdit: 'Editar', cEans: 'Códigos EAN', cNoEans: 'Nenhum EAN vinculado ainda.',
+    cAddEanPh: 'Escaneie ou digite um EAN', cAddEan: 'Vincular', cEanAdded: 'EAN vinculado.',
+    cEanOther: p => `Esse EAN já é de «${p}». Passar para este produto?`, cEanMove: 'Passar para este',
+    cUnlink: e => `Desvincular o EAN ${e}?`, cUnlinkYes: 'Desvincular',
+    cFuseTitle: 'Vincular ao PLU do albarán', cFuseHint: 'Este produto foi criado à mão e não tem PLU. Digite o PLU (está na etiqueta e no albarán): a foto, os EAN, a categoria e os lotes passam para esse PLU, e os próximos albaranes já os trazem.',
+    cFusePh: 'PLU', cFuseBtn: 'Vincular', cFuseConfirm: p => `Passar este produto para o PLU ${p}?`,
+    cFuseText: 'A foto, os EAN, a categoria e os lotes passam para esse PLU. Se esse PLU já tiver foto, fica a dele.',
+    cFused: (p, n) => `Vinculado ao PLU ${p} (${n}).`,
+    cErr: { ean_invalido: 'EAN inválido.', plu_invalido: 'PLU inválido.', nao_manual: 'Só dá para vincular produtos criados à mão.' },
+    newPluPh: 'PLU (opcional, da etiqueta)', catReq: 'Categoria (obrigatória)', catChoose: '— Escolha a categoria —',
     catMissing: 'Escolha a categoria do produto.',
     addedBy: n => `Adicionado por ${n}`,
     prodPhotoCam: 'Tirar foto', prodPhotoGal: 'Galeria', prodPhotoAria: 'Foto do produto',
@@ -382,6 +410,7 @@ function mostrarLogin() {
   $('vendidos').classList.add('hide');
   $('novo').classList.add('hide');
   $('classificar').classList.add('hide');
+  $('produtos').classList.add('hide');
   $('catSheet').classList.add('hide');
   $('mais').classList.add('hide');
   pararLeitor();
@@ -468,27 +497,31 @@ function mostrar(nome) {
   if ((nome === 'importar' || nome === 'vendidos') && !eAdmin()) nome = 'lista';
   if (ecra === 'novo' && nome !== 'novo') pararLeitor();
   ecra = nome;
-  for (const e of ['lista', 'importar', 'utilizadores', 'vendidos', 'novo', 'classificar']) $(e).classList.toggle('hide', nome !== e);
+  for (const e of ['lista', 'importar', 'utilizadores', 'vendidos', 'novo', 'classificar', 'produtos']) $(e).classList.toggle('hide', nome !== e);
   $('mais').classList.toggle('hide', nome !== 'lista' || !eu);
-  $('mais').classList.toggle('alto', eAdmin());
+  $('mais').classList.add('alto');
   $('back').classList.toggle('hide', nome === 'lista');
   $('users').classList.toggle('hide', !eu || nome === 'utilizadores');
-  $('fab').classList.toggle('hide', !eAdmin());
-  $('title').textContent = { lista: T().appTitle, importar: T().importTitle, utilizadores: T().accountTitle, vendidos: T().soldTitle, novo: T().addTitle, classificar: T().classTitle }[nome];
+  $('fab').classList.remove('hide');               // Produtos é para todos; Vendidos e Importar só admin
+  $('verVendidos').classList.toggle('hide', !eAdmin());
+  $('imp').classList.toggle('hide', !eAdmin());
+  $('title').textContent = { lista: T().appTitle, importar: T().importTitle, utilizadores: T().accountTitle, vendidos: T().soldTitle, novo: T().addTitle, classificar: T().classTitle, produtos: T().prodsTitle }[nome];
   redesenhar();
   if (nome === 'vendidos') carregarVendidos();
+  if (nome === 'produtos') carregarCatalogo();
   if (nome === 'novo') { iniciarNovo(); focarEan(); }
   if (nome === 'utilizadores') { msgUser(''); msgUser('', false, 'senhaMsg'); if (eAdmin()) carregarUtilizadores(); }
   window.scrollTo(0, 0);
 }
 function redesenhar() {
-  ({ lista: desenhar, importar: desenharFontes, utilizadores: desenharUtilizadores, vendidos: desenharVendidos, novo: desenharNovo, classificar: desenharClassificar })[ecra]();
+  ({ lista: desenhar, importar: desenharFontes, utilizadores: desenharUtilizadores, vendidos: desenharVendidos, novo: desenharNovo, classificar: desenharClassificar, produtos: desenharCatalogo })[ecra]();
 }
 
 $('back').onclick = () => mostrar('lista');
 $('imp').onclick = () => mostrar('importar');
 $('users').onclick = () => mostrar('utilizadores');
 $('verVendidos').onclick = () => mostrar('vendidos');
+$('verProdutos').onclick = () => mostrar('produtos');
 $('mais').onclick = () => mostrar('novo');
 $('pick').onclick = () => $('file').click();
 $('file').onchange = e => { if (e.target.files.length) importar([...e.target.files]); };
@@ -635,6 +668,117 @@ function confirmar({ titulo, texto, sim, produto, detalhe }, origem) {
   });
 }
 
+/* ───────────────────────── 8e. Base de produtos ───────────────────────── */
+/* Todos os produtos que já entraram (cada PLU de um albarán regista-se
+   sozinho), com foto, EAN e categoria. Aqui completa-se o que falta. */
+
+let catalogo = { produtos: [], contagem: {}, total: 0 }, cfiltro = 'todos', cbusca = '', cAberto = null, relogioCat = null;
+
+async function carregarCatalogo() {
+  const r = await api(`api/catalogo?f=${cfiltro}&q=${encodeURIComponent(cbusca)}`);
+  if (!r) return;
+  catalogo = r;
+  r.produtos.forEach(p => { if (p.foto_v) versaoFoto[p.plu] = p.foto_v; });
+  if (ecra === 'produtos') desenharCatalogo();
+}
+$('cq').oninput = () => {
+  cbusca = $('cq').value.trim();
+  clearTimeout(relogioCat); relogioCat = setTimeout(carregarCatalogo, 250);
+};
+
+function desenharCatalogo() {
+  const t = T(), c = catalogo.contagem || {};
+  const filtros = [['todos', t.cfAll], ['sem_foto', t.cfNoPhoto], ['sem_ean', t.cfNoEan], ['sem_cat', t.cfNoCat], ['manuais', t.cfManual]];
+  $('cfiltros').innerHTML = filtros.filter(([k]) => k === 'todos' || c[k])
+    .map(([k, n]) => `<button data-f="${k}" aria-pressed="${cfiltro === k}">${esc(n)} <small>${c[k] ?? 0}</small></button>`).join('');
+  $('cfiltros').querySelectorAll('button').forEach(b => b.onclick = () => { cfiltro = b.dataset.f; cAberto = null; carregarCatalogo(); });
+  $('cresumo').textContent = t.cTotal(catalogo.total, catalogo.produtos.length);
+  const data = iso => iso ? new Date(iso).toLocaleDateString(t.locale) : '';
+  $('clista').innerHTML = catalogo.produtos.map(p => {
+    const pv = pluVisivel(p.plu), cat = catDe(p.categoria_id);
+    const fundo = p.foto ? ` style="background-image:url(${urlFoto(p.plu)})"` : '';
+    const meta = [pv && pv[0] === 'PLU' ? `PLU ${esc(pv[1])}` : '', p.eans.length && `EAN ${p.eans.map(esc).join(', ')}`,
+                  t.cEntradas(p.entradas), p.ultima && t.cUltima(data(p.ultima))].filter(Boolean).join(' · ');
+    return `<div class="cprod" data-plu="${esc(p.plu)}"><div class="cab">
+        <button class="foto${p.foto ? ' tem' : ''}"${fundo} data-plu="${esc(p.plu)}" aria-label="${esc(t.fotoAria(p.nome))}">${CAM}</button>
+        <div class="mid">
+          <h3>${esc(p.nome)}${p.manual ? `<span class="manual">${esc(t.cManual)}</span>` : ''}</h3>
+          <div class="meta">${meta}</div>
+          <div class="acoesIt">
+            ${cat ? `<button class="cat c-${cat.cor}"><span class="ponto"></span>${esc(cat.nome)}</button>`
+                  : `<button class="cat sem">+ ${esc(t.catLabel)}</button>`}
+            <button class="abrir" aria-expanded="${cAberto === p.plu}">${esc(t.cEdit)}</button>
+          </div>
+        </div></div>
+        ${cAberto === p.plu ? detalheProduto(p) : ''}
+      </div>`;
+  }).join('') || `<div class="empty">${esc(t.prodNone)}</div>`;
+
+  $('clista').querySelectorAll('.cprod').forEach(el => {
+    const p = catalogo.produtos.find(x => x.plu === el.dataset.plu);
+    el.querySelector('.foto').onclick = () => {
+      pluFoto = p.plu;
+      if (p.foto) abrirFoto({ plu: p.plu, produto: p.nome, foto: true, foto_por: p.foto_por });
+      else $('camara').click();
+    };
+    el.querySelector('.cat').onclick = ev => escolherCategoria(
+      { plu: p.plu, produto: p.nome, get categoria_id() { return p.categoria_id; }, set categoria_id(v) { p.categoria_id = v; } },
+      ev.currentTarget);
+    el.querySelector('.abrir').onclick = () => { cAberto = cAberto === p.plu ? null : p.plu; desenharCatalogo(); };
+    if (cAberto === p.plu) ligarDetalhe(el, p);
+  });
+}
+
+function detalheProduto(p) {
+  const t = T();
+  return `<div class="det">
+    <b style="font-size:13px">${esc(t.cEans)}</b>
+    <div class="eans">${p.eans.length ? p.eans.map(e => `<span>${esc(e)}${eAdmin() ? `<button data-ean="${esc(e)}" aria-label="${esc(t.cUnlink(e))}">✕</button>` : ''}</span>`).join('')
+                                      : `<small>${esc(t.cNoEans)}</small>`}</div>
+    <div class="linha"><input class="novoEan" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="${esc(t.cAddEanPh)}">
+      <button class="btn sec ligar">${esc(t.cAddEan)}</button></div>
+    ${p.manual && eAdmin() ? `<b style="font-size:13px;margin-top:4px">${esc(t.cFuseTitle)}</b><small>${esc(t.cFuseHint)}</small>
+      <div class="linha"><input class="paraPlu" inputmode="numeric" maxlength="32" autocomplete="off" placeholder="${esc(t.cFusePh)}">
+        <button class="btn fundir">${esc(t.cFuseBtn)}</button></div>` : ''}
+    <div class="msg"></div>
+  </div>`;
+}
+
+function ligarDetalhe(el, p) {
+  const t = T(), msg = (x, bom) => { const m = el.querySelector('.msg'); m.textContent = x; m.className = 'msg ' + (bom ? 'ok' : 'bad'); };
+  const inp = el.querySelector('.novoEan');
+  setTimeout(() => inp.focus(), 30);                 // pronto para o leitor do PDA
+  const ligar = async forcar => {
+    const ean = inp.value.replace(/\D/g, '');
+    if (!eanValido(ean)) return msg(t.eanBad);
+    const r = await pedidoUser(`api/produtos/${encodeURIComponent(p.plu)}/ean`, json('POST', { ean, forcar }));
+    if (r.erro === 'ean_de_outro') {
+      if (await confirmar({ titulo: t.cEanOther(r.produto), texto: '', sim: t.cEanMove, produto: p.nome, detalhe: `EAN ${ean}` })) return ligar(true);
+      return;
+    }
+    if (r.erro) return msg(t.cErr[r.erro] || t.uErr.outro);
+    await carregarCatalogo();
+  };
+  el.querySelector('.ligar').onclick = () => ligar(false);
+  inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); ligar(false); } };
+  el.querySelectorAll('.eans button').forEach(b => b.onclick = async () => {
+    const ean = b.dataset.ean;
+    if (!await confirmar({ titulo: t.cUnlink(ean), texto: '', sim: t.cUnlinkYes, produto: p.nome, detalhe: `EAN ${ean}` })) return;
+    if (await api(`api/eans/${ean}`, { method: 'DELETE' })) carregarCatalogo();
+  });
+  el.querySelector('.fundir')?.addEventListener('click', async ev => {
+    const para = el.querySelector('.paraPlu').value.trim();
+    if (!para) return el.querySelector('.paraPlu').focus();
+    if (!await confirmar({ titulo: t.cFuseConfirm(para), texto: t.cFuseText, sim: t.cFuseBtn, produto: p.nome,
+                           detalhe: [p.eans.length && `EAN ${p.eans.join(', ')}`, t.cEntradas(p.entradas)].filter(Boolean).join(' · ') }, ev.currentTarget)) return;
+    const r = await pedidoUser(`api/produtos/${encodeURIComponent(p.plu)}/fundir`, json('POST', { para }));
+    if (r.erro) return msg(t.cErr[r.erro] || t.uErr.outro);
+    cAberto = r.plu;
+    const l = await api('api/lotes'); if (l) lotes = l.lotes;
+    await carregarCatalogo();
+  });
+}
+
 /* ───────────────────────── 8d. Categorias ──────────────────────────────── */
 /* A categoria é do produto (PLU), não do lote: classificar um muda todos os
    lotes desse produto, e os albaranes seguintes já chegam separados. */
@@ -703,7 +847,7 @@ function escolherCategoria(it, origem) {
   $('catOpcs').querySelectorAll('.opc').forEach(b => b.onclick = async () => {
     const id = opcs[+b.dataset.i][0];
     fechar();
-    if (id !== it.categoria_id && await classificar([it.plu], id)) desenhar();
+    if (id !== it.categoria_id && await classificar([it.plu], id)) { it.categoria_id = id; redesenhar(); }
   });
   $('catFechar').onclick = fechar;
   $('catSheet').onclick = e => { if (e.target === $('catSheet')) fechar(); };
@@ -829,7 +973,7 @@ const podeAoVivo = () => !!(window.isSecureContext && navigator.mediaDevices?.ge
 function iniciarNovo() {
   definirFotoNova(null);
   novo = { ean: null, produto: null, foto: null };
-  $('eanManual').value = ''; $('procuraQ').value = ''; $('nomeNovo').value = '';
+  $('eanManual').value = ''; $('procuraQ').value = ''; $('nomeNovo').value = ''; $('pluNovo').value = '';
   $('procuraRes').innerHTML = '';
   limparDados();
   msgNovo('eanMsg', ''); msgNovo('novoMsg', '');
@@ -857,7 +1001,8 @@ function desenharNovo() {
     if (novo.catPara !== p) { novo.catPara = p; novo.cat = p.categoria_id ?? ''; }
     $('novoCat').value = String(novo.cat ?? '');
     const pv = p.novo ? null : pluVisivel(p.plu);
-    const sub = p.novo ? t.newBadge + (novo.ean ? ` · EAN ${novo.ean}` : '') : (pv ? pv.join(' ') : '');
+    const sub = p.novo ? [t.newBadge, p.plu_novo && `PLU ${p.plu_novo}`, novo.ean && `EAN ${novo.ean}`].filter(Boolean).join(' · ')
+                       : (pv ? pv.join(' ') : '');
     // a foto escolhida agora (ainda por enviar) tem prioridade sobre a que o produto já tem
     const img = urlFotoNova || (p.foto ? urlFoto(p.plu) : '');
     $('prodEscolhido').innerHTML = `<div class="prod">
@@ -1091,7 +1236,7 @@ async function procurarProdutos() {
 $('criarNovo').onclick = () => {
   const nome = $('nomeNovo').value.trim();
   if (nome.length < 2) return $('nomeNovo').focus();
-  novo.produto = { novo: true, nome };
+  novo.produto = { novo: true, nome, plu_novo: $('pluNovo').value.trim() || null };
   desenharNovo(); $('novoCad').focus();
 };
 $('nomeNovo').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('criarNovo').click(); } };
@@ -1112,7 +1257,7 @@ $('passoDados').onsubmit = async e => {
     ean: novo.ean, caducidad: iso ? iso.split('-').reverse().join('/') : null,
     lote: $('novoLote').value, cajas: $('novoCx').value, unidades: $('novoUn').value,
     categoria_id: $('novoCat').value ? +$('novoCat').value : null,
-    ...(p.novo ? { nome: p.nome } : { plu: p.plu })
+    ...(p.novo ? { nome: p.nome, plu_novo: p.plu_novo } : { plu: p.plu })
   };
   let r = await pedidoUser('api/lotes/manual', json('POST', corpo));
   if (r.erro === 'ja_existe') {
@@ -1211,6 +1356,7 @@ $('fotoDel').onclick = async () => {
   document.querySelectorAll(`.foto[data-plu="${CSS.escape(plu)}"]`).forEach(b => {
     b.style.backgroundImage = ''; b.classList.remove('tem');
   });
+  if (ecra === 'produtos') carregarCatalogo();
 };
 
 $('camara').onchange = $('galeria').onchange = async e => {
@@ -1228,6 +1374,7 @@ $('camara').onchange = $('galeria').onchange = async e => {
   document.querySelectorAll(`.foto[data-plu="${CSS.escape(plu)}"]`).forEach(b => {
     b.style.backgroundImage = `url(${url})`; b.classList.add('tem');
   });
+  if (ecra === 'produtos') carregarCatalogo();
 };
 
 /* ───────────────────────── 10. Importar ────────────────────────────────── */

@@ -42,6 +42,23 @@ docker network ls | grep traefik
 Depois abra o endereço no telemóvel e instale no ecrã principal, como fez com
 as outras.
 
+## Base de produtos
+
+Cada PLU que chega num albarán fica registado sozinho na tabela `produtos`.
+A foto, a categoria e os EAN ficam nesse PLU: quando o mesmo PLU volta num
+albarán novo, já vem com tudo.
+
+A tela **Productos** (botão no fundo da lista, para todos) mostra a base, com
+pesquisa por nome, PLU ou EAN e filtros: sem foto, sem EAN, sem categoria e
+criados à mão. Em cada produto pode pôr-se a foto, a categoria e vincular EAN
+(o leitor do PDA escreve direto no campo). O administrador pode desvincular EAN.
+
+**Produtos criados à mão** (botão +, sem PLU) ficam com um código interno.
+Para que se juntem ao que vier nos albaranes:
+- ao criar, pode escrever-se o PLU se se souber (está na etiqueta); ou
+- depois, o administrador abre o produto em **Productos** e vincula-o ao PLU:
+  a foto, os EAN, a categoria e os lotes passam para esse PLU.
+
 ## Categorias
 
 Cada albarán traz refrigerados e secos misturados, e o relatório não diz qual
