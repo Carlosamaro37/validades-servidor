@@ -219,14 +219,16 @@ const I18N = {
     classDone: 'Todos los productos de la lista tienen categoría.', backList: 'Volver a la lista',
     classAll: n => `Poner los ${n} que faltan en:`, classAllConfirm: (n, c) => `¿Poner los ${n} productos que faltan en «${c}»?`,
     classImport: n => n === 1 ? 'Clasificar 1 producto sin categoría' : `Clasificar ${n} productos sin categoría`,
-    pickCat: 'Elegir categoría',
+    pickCat: 'Elegir categoría', catReq: 'Categoría (obligatoria)', catChoose: '— Elige la categoría —',
+    catMissing: 'Elige la categoría del producto.',
     addedBy: n => `Añadido por ${n}`,
     prodPhotoCam: 'Hacer foto', prodPhotoGal: 'Galería', prodPhotoAria: 'Foto del producto',
     prodPhotoNoteNew: 'La foto se guarda al añadir el producto a la lista.',
     prodPhotoNoteSwap: 'La foto nueva sustituye a la actual al añadir a la lista.',
     addedNoPhoto: p => `Añadido: ${p}, pero no se ha podido guardar la foto. Puedes ponerla desde la lista.`,
     addErr: { ean_invalido: 'Código no válido.', sem_produto: 'Elige o crea un producto.',
-              data_invalida: 'La fecha no es válida.', produto_desconhecido: 'Ese producto ya no existe.' },
+              data_invalida: 'La fecha no es válida.', produto_desconhecido: 'Ese producto ya no existe.',
+              sem_categoria: 'Elige la categoría del producto.' },
   },
   pt: { locale: 'pt-BR', appTitle: 'Controlo de Validades', backAria: 'Voltar', langAria: 'Idioma',
     loginTitle: 'Controlo de Validades', loginHint: 'Introduza o seu utilizador e palavra-passe.',
@@ -316,14 +318,16 @@ const I18N = {
     classDone: 'Todos os produtos da lista têm categoria.', backList: 'Voltar à lista',
     classAll: n => `Pôr os ${n} que faltam em:`, classAllConfirm: (n, c) => `Pôr os ${n} produtos que faltam em «${c}»?`,
     classImport: n => n === 1 ? 'Classificar 1 produto sem categoria' : `Classificar ${n} produtos sem categoria`,
-    pickCat: 'Escolher categoria',
+    pickCat: 'Escolher categoria', catReq: 'Categoria (obrigatória)', catChoose: '— Escolha a categoria —',
+    catMissing: 'Escolha a categoria do produto.',
     addedBy: n => `Adicionado por ${n}`,
     prodPhotoCam: 'Tirar foto', prodPhotoGal: 'Galeria', prodPhotoAria: 'Foto do produto',
     prodPhotoNoteNew: 'A foto é guardada ao adicionar o produto à lista.',
     prodPhotoNoteSwap: 'A foto nova substitui a atual ao adicionar à lista.',
     addedNoPhoto: p => `Adicionado: ${p}, mas não foi possível guardar a foto. Pode pôr pela lista.`,
     addErr: { ean_invalido: 'Código inválido.', sem_produto: 'Escolha ou crie um produto.',
-              data_invalida: 'A data não é válida.', produto_desconhecido: 'Esse produto já não existe.' },
+              data_invalida: 'A data não é válida.', produto_desconhecido: 'Esse produto já não existe.',
+              sem_categoria: 'Escolha a categoria do produto.' },
   }
 };
 
@@ -473,7 +477,7 @@ function mostrar(nome) {
   $('title').textContent = { lista: T().appTitle, importar: T().importTitle, utilizadores: T().accountTitle, vendidos: T().soldTitle, novo: T().addTitle, classificar: T().classTitle }[nome];
   redesenhar();
   if (nome === 'vendidos') carregarVendidos();
-  if (nome === 'novo') iniciarNovo();
+  if (nome === 'novo') { iniciarNovo(); focarEan(); }
   if (nome === 'utilizadores') { msgUser(''); msgUser('', false, 'senhaMsg'); if (eAdmin()) carregarUtilizadores(); }
   window.scrollTo(0, 0);
 }
@@ -845,8 +849,9 @@ function desenharNovo() {
   $('prodEscolhido').classList.toggle('hide', !p);
   $('procura').classList.toggle('hide', !!p);
   $('passoDados').classList.toggle('hide', !p);
-  $('novoCat').innerHTML = categorias.map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('') +
-    `<option value="">${esc(t.catNone)}</option>`;
+  // categoria obrigatória: em vez de "Sem categoria" há um marcador que obriga a escolher
+  $('novoCat').innerHTML = `<option value="" disabled>${esc(t.catChoose)}</option>` +
+    categorias.map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('');
   if (p) {
     // pré-escolhe a categoria que o produto já tem, só quando o produto muda
     if (novo.catPara !== p) { novo.catPara = p; novo.cat = p.categoria_id ?? ''; }
@@ -1002,8 +1007,37 @@ $('codigoFoto').onchange = async e => {
   if (!cod) return msgNovo('eanMsg', T().scanFail);
   usarCodigo(cod);
 };
-$('eanOk').onclick = () => usarCodigo($('eanManual').value.replace(/\D/g, ''), true);
-$('eanManual').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('eanOk').click(); } };
+/* Leitor de PDA (botão lateral): escreve o código no campo com foco, como um
+   teclado, quase sempre seguido de Enter. Por isso o campo fica com o foco ao
+   abrir e depois de cada inclusão; se o leitor não mandar Enter, um código
+   completo e válido dispara a procura sozinho; e se o foco tiver saído do
+   campo (alguém tocou noutro sítio), os dígitos são apanhados e levados para
+   lá. */
+const focarEan = () => setTimeout(() => { if (ecra === 'novo') { $('eanManual').focus(); $('eanManual').select(); } }, 60);
+let ultimoEan = { v: '', t: 0 }, relogioEan = null;
+function dispararEan() {
+  clearTimeout(relogioEan);
+  const v = $('eanManual').value.replace(/\D/g, '');
+  if (v === ultimoEan.v && Date.now() - ultimoEan.t < 1500) return;   // Enter logo a seguir à deteção
+  ultimoEan = { v, t: Date.now() };
+  usarCodigo(v, true);
+}
+$('eanOk').onclick = dispararEan;
+$('eanManual').onkeydown = e => { if (e.key === 'Enter' || e.key === 'Tab') { if (e.key === 'Enter') e.preventDefault(); dispararEan(); } };
+$('eanManual').oninput = () => {
+  clearTimeout(relogioEan);
+  const v = $('eanManual').value.replace(/\D/g, '');
+  if (eanValido(v)) relogioEan = setTimeout(() => { if ($('eanManual').value.replace(/\D/g, '') === v) dispararEan(); }, 180);
+};
+document.addEventListener('keydown', e => {
+  if (ecra !== 'novo' || e.ctrlKey || e.altKey || e.metaKey || !/^\d$/.test(e.key)) return;
+  const a = document.activeElement;
+  if (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return;          // está a escrever noutro campo
+  if (!$('confirma').classList.contains('hide') || !$('catSheet').classList.contains('hide')) return;
+  e.preventDefault();
+  $('eanManual').value = e.key;                                           // começa um código novo
+  $('eanManual').focus();
+});
 
 /** Um código lido ou digitado: pergunta ao servidor se já o conhece. */
 async function usarCodigo(cod, digitado) {
@@ -1012,6 +1046,8 @@ async function usarCodigo(cod, digitado) {
   // a câmera já valida o dígito de controlo; o que é digitado à mão confere-se aqui
   if (!/^\d{8,14}$/.test(cod) || (digitado && !eanValido(cod))) return msgNovo('eanMsg', t.eanBad);
   $('eanManual').value = cod;
+  // código diferente = outro produto: não aproveitar a data, lote ou foto do anterior
+  if (cod !== novo.ean) { limparDados(); definirFotoNova(null); }
   novo.ean = cod;
   const r = await api(`api/ean/${cod}`);
   if (!r) return;
@@ -1071,6 +1107,7 @@ $('passoDados').onsubmit = async e => {
   if (!p) return;
   const iso = $('novoCad').value;                       // AAAA-MM-DD do input de data
   if (!iso && !$('semCad').checked) { msgNovo('novoMsg', t.expMissing); return $('novoCad').focus(); }
+  if (categorias.length && !$('novoCat').value) { msgNovo('novoMsg', t.catMissing); return $('novoCat').focus(); }
   const corpo = {
     ean: novo.ean, caducidad: iso ? iso.split('-').reverse().join('/') : null,
     lote: $('novoLote').value, cajas: $('novoCx').value, unidades: $('novoUn').value,
@@ -1091,6 +1128,7 @@ $('passoDados').onsubmit = async e => {
   const l = await api('api/lotes');                    // a lista vem ordenada pela validade
   if (l) lotes = l.lotes;
   msgNovo('novoMsg', fotoOk ? t.added(r.lote.produto) : t.addedNoPhoto(r.lote.produto), fotoOk);
+  focarEan();                                          // pronto para o próximo, com o leitor do PDA
   window.scrollTo(0, 0);
 };
 

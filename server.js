@@ -263,8 +263,16 @@ app.get('/api/produtos', autenticado, (req, res) => {
 
 app.post('/api/lotes/manual', autenticado, express.json({ limit: '4kb' }), (req, res) => {
   const b = req.body || {};
+  // primeiro valida tudo, para não deixar um produto novo criado se o pedido falhar
   const ean = b.ean ? String(b.ean).trim() : null;
   if (ean && !eanOk(ean)) return res.status(400).json({ erro: 'ean_invalido' });
+  const caducidad = b.caducidad ? String(b.caducidad) : null;
+  if (caducidad && !dataOk(caducidad)) return res.status(400).json({ erro: 'data_invalida' });
+  const catId = b.categoria_id == null ? null : +b.categoria_id;
+  if (catId !== null && !q.umaCategoria.get(catId)) return res.status(400).json({ erro: 'categoria_desconhecida' });
+  const haCategorias = q.categorias.all().length > 0;
+  const curto = (v, n) => v == null || String(v).trim() === '' ? null : String(v).trim().slice(0, n);
+  const lote = curto(b.lote, 64);
 
   // qual é o produto: um que já existe (plu), um novo (nome) ou o que o código já conhece
   let produto;
@@ -272,6 +280,8 @@ app.post('/api/lotes/manual', autenticado, express.json({ limit: '4kb' }), (req,
     produto = q.umProduto.get(String(b.plu));
     if (!produto) return res.status(404).json({ erro: 'produto_desconhecido' });
   } else if (String(b.nome || '').trim().length >= 2) {
+    // um produto novo nasce já com categoria (é obrigatória quando há categorias)
+    if (catId === null && haCategorias) return res.status(400).json({ erro: 'sem_categoria' });
     const nome = String(b.nome).trim().slice(0, 300);
     let plu = ean ? `E${ean}` : null;
     while (!plu || (!ean && q.umProduto.get(plu))) plu = 'M' + crypto.randomBytes(5).toString('hex');
@@ -281,17 +291,9 @@ app.post('/api/lotes/manual', autenticado, express.json({ limit: '4kb' }), (req,
     produto = q.umProduto.get(q.porEan.get(ean).plu);
   } else return res.status(400).json({ erro: 'sem_produto' });
 
-  const caducidad = b.caducidad ? String(b.caducidad) : null;
-  if (caducidad && !dataOk(caducidad)) return res.status(400).json({ erro: 'data_invalida' });
-  const curto = (v, n) => v == null || String(v).trim() === '' ? null : String(v).trim().slice(0, n);
-  const lote = curto(b.lote, 64);
-
-  // categoria escolhida ao incluir (opcional); null tira, ausente não mexe
-  if (b.categoria_id !== undefined) {
-    const cat = b.categoria_id === null ? null : q.umaCategoria.get(+b.categoria_id);
-    if (b.categoria_id !== null && !cat) return res.status(400).json({ erro: 'categoria_desconhecida' });
-    q.classificar.run(cat ? cat.id : null, produto.plu);
-  }
+  // categoria: a escolhida passa a ser a do produto; sem escolha, o produto tem de já ter uma
+  if (catId !== null) q.classificar.run(catId, produto.plu);
+  else if (produto.categoria_id == null && haCategorias) return res.status(400).json({ erro: 'sem_categoria' });
 
   const igual = q.manualIgual.get(produto.plu, caducidad, lote);
   if (igual && !b.forcar) return res.status(409).json({ erro: 'ja_existe', id: igual.id });
