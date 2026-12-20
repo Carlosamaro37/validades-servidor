@@ -199,7 +199,7 @@ const I18N = {
     eanKnown: e => `Código ${e} reconocido.`,
     eanNew: e => `Código ${e} nuevo: elige a qué producto pertenece o crea uno. Se recordará para la próxima vez.`,
     addProdTitle: '2. Producto', prodSearchPh: 'Buscar por nombre o PLU',
-    prodNone: 'Ningún producto encontrado.', newProdHint: '¿No está en la lista? Escribe el nombre para crearlo:',
+    prodNone: 'Ningún producto encontrado.', newProdHint: '¿No está en la lista? Créalo con el nombre y el PLU de la etiqueta. Si ese PLU ya llegó en un albarán, se usa ese producto.',
     newProdPh: 'Nombre del producto nuevo', newProdBtn: 'Crear', newBadge: 'Nuevo', change: 'Cambiar',
     addDataTitle: '3. Caducidad y cantidad', expLabel: 'Caducidad', lotLabel: 'Lote (opcional)',
     boxLabel: 'Cajas (opcional)', unitLabel: 'Unidades (opcional)', addBtn: 'Añadir a la lista',
@@ -234,7 +234,7 @@ const I18N = {
     cFuseText: 'La foto, los EAN, la categoría y los lotes pasan a ese PLU. Si ese PLU ya tiene foto, se queda la suya.',
     cFused: (p, n) => `Vinculado al PLU ${p} (${n}).`,
     cErr: { ean_invalido: 'EAN no válido.', plu_invalido: 'PLU no válido.', nao_manual: 'Solo se pueden vincular productos creados a mano.' },
-    newPluPh: 'PLU (opcional, de la etiqueta)', catReq: 'Categoría (obligatoria)', catChoose: '— Elige la categoría —',
+    newPluPh: 'PLU de la etiqueta (opcional)', newPluBad: 'PLU no válido: usa solo números y letras.', newNameReq: 'Escribe el nombre del producto (ese PLU aún no existe).', catReq: 'Categoría (obligatoria)', catChoose: '— Elige la categoría —',
     catMissing: 'Elige la categoría del producto.',
     addedBy: n => `Añadido por ${n}`,
     prodPhotoCam: 'Hacer foto', prodPhotoGal: 'Galería', prodPhotoAria: 'Foto del producto',
@@ -312,7 +312,7 @@ const I18N = {
     eanKnown: e => `Código ${e} reconhecido.`,
     eanNew: e => `Código ${e} novo: escolha a que produto pertence ou crie um. Fica guardado para a próxima vez.`,
     addProdTitle: '2. Produto', prodSearchPh: 'Buscar por nome ou PLU',
-    prodNone: 'Nenhum produto encontrado.', newProdHint: 'Não está na lista? Digite o nome para criar:',
+    prodNone: 'Nenhum produto encontrado.', newProdHint: 'Não está na lista? Crie com o nome e o PLU da etiqueta. Se esse PLU já veio num albarán, usa-se esse produto.',
     newProdPh: 'Nome do produto novo', newProdBtn: 'Criar', newBadge: 'Novo', change: 'Trocar',
     addDataTitle: '3. Validade e quantidade', expLabel: 'Validade', lotLabel: 'Lote (opcional)',
     boxLabel: 'Caixas (opcional)', unitLabel: 'Unidades (opcional)', addBtn: 'Adicionar à lista',
@@ -347,7 +347,7 @@ const I18N = {
     cFuseText: 'A foto, os EAN, a categoria e os lotes passam para esse PLU. Se esse PLU já tiver foto, fica a dele.',
     cFused: (p, n) => `Vinculado ao PLU ${p} (${n}).`,
     cErr: { ean_invalido: 'EAN inválido.', plu_invalido: 'PLU inválido.', nao_manual: 'Só dá para vincular produtos criados à mão.' },
-    newPluPh: 'PLU (opcional, da etiqueta)', catReq: 'Categoria (obrigatória)', catChoose: '— Escolha a categoria —',
+    newPluPh: 'PLU da etiqueta (opcional)', newPluBad: 'PLU inválido: use só números e letras.', newNameReq: 'Digite o nome do produto (esse PLU ainda não existe).', catReq: 'Categoria (obrigatória)', catChoose: '— Escolha a categoria —',
     catMissing: 'Escolha a categoria do produto.',
     addedBy: n => `Adicionado por ${n}`,
     prodPhotoCam: 'Tirar foto', prodPhotoGal: 'Galeria', prodPhotoAria: 'Foto do produto',
@@ -747,7 +747,7 @@ function detalheProduto(p) {
     <div class="linha"><input class="novoEan" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="${esc(t.cAddEanPh)}">
       <button class="btn sec escEan" aria-label="${esc(t.scanAria)}" style="padding:9px 10px">${BARRAS}</button>
       <button class="btn sec ligar">${esc(t.cAddEan)}</button></div>
-    ${p.manual && eAdmin() ? `<b style="font-size:13px;margin-top:4px">${esc(t.cFuseTitle)}</b><small>${esc(t.cFuseHint)}</small>
+    ${p.manual ? `<b style="font-size:13px;margin-top:4px">${esc(t.cFuseTitle)}</b><small>${esc(t.cFuseHint)}</small>
       <div class="linha"><input class="paraPlu" inputmode="numeric" maxlength="32" autocomplete="off" placeholder="${esc(t.cFusePh)}">
         <button class="btn fundir">${esc(t.cFuseBtn)}</button></div>` : ''}
     <div class="msg"></div>
@@ -987,7 +987,7 @@ function iniciarNovo() {
   $('eanManual').value = ''; $('procuraQ').value = ''; $('nomeNovo').value = ''; $('pluNovo').value = '';
   $('procuraRes').innerHTML = '';
   limparDados();
-  msgNovo('eanMsg', ''); msgNovo('novoMsg', '');
+  msgNovo('eanMsg', ''); msgNovo('novoMsg', ''); msgNovo('criarMsg', '');
   desenharNovo();
 }
 function limparDados() {
@@ -1307,13 +1307,24 @@ async function procurarProdutos() {
     desenharNovo(); $('novoCad').focus();
   });
 }
-$('criarNovo').onclick = () => {
-  const nome = $('nomeNovo').value.trim();
-  if (nome.length < 2) return $('nomeNovo').focus();
-  novo.produto = { novo: true, nome, plu_novo: $('pluNovo').value.trim() || null };
+$('criarNovo').onclick = async () => {
+  const t = T(), nome = $('nomeNovo').value.trim(), plu = $('pluNovo').value.trim();
+  msgNovo('criarMsg', '');
+  if (plu) {
+    // os códigos internos (E…/M…) não são PLU de albarán
+    if (!/^[0-9A-Za-z._-]{1,32}$/.test(plu) || /^E\d{8,14}$/.test(plu) || /^M[0-9a-f]+$/.test(plu))
+      return msgNovo('criarMsg', t.newPluBad), $('pluNovo').focus();
+    // esse PLU já veio num albarán? então é esse produto, com a foto e a categoria dele
+    const r = await api(`api/produtos?q=${encodeURIComponent(plu)}`);
+    const ja = r?.produtos.find(p => p.plu === plu);
+    if (ja) { novo.produto = ja; desenharNovo(); $('novoCad').focus(); return; }
+  }
+  if (nome.length < 2) { if (plu) msgNovo('criarMsg', t.newNameReq); return $('nomeNovo').focus(); }
+  novo.produto = { novo: true, nome, plu_novo: plu || null };
   desenharNovo(); $('novoCad').focus();
 };
-$('nomeNovo').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('criarNovo').click(); } };
+$('nomeNovo').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('pluNovo').focus(); } };
+$('pluNovo').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('criarNovo').click(); } };
 
 /* ── validade e gravar ── */
 

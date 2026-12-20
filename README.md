@@ -55,8 +55,8 @@ criados à mão. Em cada produto pode pôr-se a foto, a categoria e vincular EAN
 
 **Produtos criados à mão** (botão +, sem PLU) ficam com um código interno.
 Para que se juntem ao que vier nos albaranes:
-- ao criar, pode escrever-se o PLU se se souber (está na etiqueta); ou
-- depois, o administrador abre o produto em **Productos** e vincula-o ao PLU:
+- ao criar pelo +, escreve-se o PLU da etiqueta: se esse PLU já veio num albarán, usa-se esse produto; senão nasce já com ele; ou
+- depois, qualquer utilizador abre o produto em **Productos** e vincula-o ao PLU:
   a foto, os EAN, a categoria e os lotes passam para esse PLU.
 
 ## Categorias
@@ -242,7 +242,7 @@ Tudo abaixo de `/api/` pede sessão, menos `login` e `sessao`.
 | GET | `/api/catalogo?q=&f=` | a base de produtos, com EAN, foto, categoria e entradas; `f` = todos, sem_foto, sem_ean, sem_cat, manuais |
 | POST | `/api/produtos/:plu/ean` | `{ean, forcar?}` liga um EAN ao produto; `409 ean_de_outro` se já é de outro |
 | DELETE | `/api/eans/:ean` | desliga um EAN (**admin**) |
-| POST | `/api/produtos/:plu/fundir` | `{para}` junta um produto criado à mão ao PLU verdadeiro (**admin**) |
+| POST | `/api/produtos/:plu/fundir` | `{para}` junta um produto criado à mão ao PLU verdadeiro |
 | GET | `/api/categorias` | lista as categorias |
 | POST | `/api/categorias` | `{nome, cor?}` cria uma (**admin**) |
 | PATCH | `/api/categorias/:id` | `{nome?, cor?}` (**admin**) |

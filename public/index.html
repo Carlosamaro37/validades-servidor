@@ -346,13 +346,12 @@ h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--
       <input type="search" id="procuraQ" autocomplete="off" data-i18n-ph="prodSearchPh">
       <div id="procuraRes"></div>
       <small class="dica" data-i18n="newProdHint"></small>
-      <div class="linha">
-        <input id="nomeNovo" autocomplete="off" data-i18n-ph="newProdPh">
-        <button class="btn sec" id="criarNovo" data-i18n="newProdBtn"></button>
-      </div>
+      <input id="nomeNovo" autocomplete="off" data-i18n-ph="newProdPh" style="margin:6px 0 8px">
       <div class="linha">
         <input id="pluNovo" autocomplete="off" maxlength="32" inputmode="numeric" data-i18n-ph="newPluPh">
+        <button class="btn sec" id="criarNovo" data-i18n="newProdBtn"></button>
       </div>
+      <div id="criarMsg" class="umsg"></div>
     </div>
   </section>
   <form class="cartao hide" id="passoDados">
@@ -445,9 +444,10 @@ h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--
 .cprod .cat.sem{border-style:dashed;color:var(--mut)}
 .cprod .abrir{border:1px solid var(--line);background:var(--bg);border-radius:9px;padding:5px 10px;font-size:12.5px;font-weight:600}
 .cprod .manual{display:inline-block;background:var(--warn-bg);color:var(--warn);border-radius:6px;padding:1px 6px;font-size:11px;font-weight:700;margin-left:4px}
-.cprod .det{border-top:1px solid var(--line);margin-top:10px;padding-top:10px;display:grid;gap:8px}
-.cprod .det .linha{display:flex;gap:7px}
-.cprod .det input{flex:1;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:9px 10px;font-size:15px}
+.cprod .det{border-top:1px solid var(--line);margin-top:10px;padding-top:10px;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.cprod .det .linha{display:flex;gap:7px;min-width:0}
+.cprod .det .linha .btn{flex:none;white-space:nowrap}
+.cprod .det input{flex:1;min-width:0;width:100%;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:9px 10px;font-size:15px}
 .cprod .det .btn{padding:9px 12px;font-size:13.5px}
 .cprod .eans{display:flex;gap:6px;flex-wrap:wrap}
 .cprod .eans span{display:inline-flex;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-size:12.5px;font-variant-numeric:tabular-nums}

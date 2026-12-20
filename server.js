@@ -361,8 +361,8 @@ app.delete('/api/eans/:ean', soAdmin, (req, res) => {
   res.json({ ok: true, apagados: q.apagarEan.run(String(req.params.ean)).changes });
 });
 
-// juntar um produto criado à mão ao PLU verdadeiro (só administrador)
-app.post('/api/produtos/:plu/fundir', soAdmin, express.json({ limit: '1kb' }), (req, res) => {
+// juntar um produto criado à mão ao PLU verdadeiro (qualquer utilizador; desvincular EAN continua só admin)
+app.post('/api/produtos/:plu/fundir', autenticado, express.json({ limit: '1kb' }), (req, res) => {
   const de = pluSeguro(req.params.plu), para = String(req.body?.para || '').trim();
   if (!de || !q.umProduto.get(de)) return res.status(404).json({ erro: 'produto_desconhecido' });
   if (!pluManual(de)) return res.status(400).json({ erro: 'nao_manual' });
