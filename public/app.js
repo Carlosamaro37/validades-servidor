@@ -206,6 +206,10 @@ const I18N = {
     added: p => `Añadido: ${p}. Puedes escanear el siguiente.`,
     dupTitle: 'Ya está en la lista', dupText: 'Este producto ya está en la lista con la misma caducidad y lote. ¿Añadirlo otra vez?',
     dupYes: 'Añadir igualmente', addedBy: n => `Añadido por ${n}`,
+    prodPhotoCam: 'Hacer foto', prodPhotoGal: 'Galería', prodPhotoAria: 'Foto del producto',
+    prodPhotoNoteNew: 'La foto se guarda al añadir el producto a la lista.',
+    prodPhotoNoteSwap: 'La foto nueva sustituye a la actual al añadir a la lista.',
+    addedNoPhoto: p => `Añadido: ${p}, pero no se ha podido guardar la foto. Puedes ponerla desde la lista.`,
     addErr: { ean_invalido: 'Código no válido.', sem_produto: 'Elige o crea un producto.',
               data_invalida: 'La fecha no es válida.', produto_desconhecido: 'Ese producto ya no existe.' },
   },
@@ -284,6 +288,10 @@ const I18N = {
     added: p => `Adicionado: ${p}. Pode escanear o próximo.`,
     dupTitle: 'Já está na lista', dupText: 'Este produto já está na lista com a mesma validade e lote. Adicionar de novo?',
     dupYes: 'Adicionar mesmo assim', addedBy: n => `Adicionado por ${n}`,
+    prodPhotoCam: 'Tirar foto', prodPhotoGal: 'Galeria', prodPhotoAria: 'Foto do produto',
+    prodPhotoNoteNew: 'A foto é guardada ao adicionar o produto à lista.',
+    prodPhotoNoteSwap: 'A foto nova substitui a atual ao adicionar à lista.',
+    addedNoPhoto: p => `Adicionado: ${p}, mas não foi possível guardar a foto. Pode pôr pela lista.`,
     addErr: { ean_invalido: 'Código inválido.', sem_produto: 'Escolha ou crie um produto.',
               data_invalida: 'A data não é válida.', produto_desconhecido: 'Esse produto já não existe.' },
   }
@@ -591,14 +599,16 @@ function eanValido(e) {
   return (10 - s % 10) % 10 === c;
 }
 
-let novo = { ean: null, produto: null };     // produto: {plu, nome, foto, foto_v} ou {novo: true, nome}
+let novo = { ean: null, produto: null, foto: null };   // produto: {plu, nome, foto, foto_v} ou {novo: true, nome}
+                                                       // foto: Blob já reduzido, enviado depois de gravar
 let fluxo = null, laco = null, leitor = null;
 
 const msgNovo = (id, texto, bom) => { const m = $(id); m.textContent = texto || ''; m.className = 'umsg ' + (bom ? 'ok' : 'bad'); };
 const podeAoVivo = () => !!(window.isSecureContext && navigator.mediaDevices?.getUserMedia);
 
 function iniciarNovo() {
-  novo = { ean: null, produto: null };
+  definirFotoNova(null);
+  novo = { ean: null, produto: null, foto: null };
   $('eanManual').value = ''; $('procuraQ').value = ''; $('nomeNovo').value = '';
   $('procuraRes').innerHTML = '';
   limparDados();
@@ -622,14 +632,50 @@ function desenharNovo() {
   if (p) {
     const pv = p.novo ? null : pluVisivel(p.plu);
     const sub = p.novo ? t.newBadge + (novo.ean ? ` · EAN ${novo.ean}` : '') : (pv ? pv.join(' ') : '');
+    // a foto escolhida agora (ainda por enviar) tem prioridade sobre a que o produto já tem
+    const img = urlFotoNova || (p.foto ? urlFoto(p.plu) : '');
     $('prodEscolhido').innerHTML = `<div class="prod">
-        ${p.foto ? `<span class="foto tem" style="background-image:url(${urlFoto(p.plu)})"></span>` : ''}
+        <button type="button" class="fotoProd${img ? ' tem' : ''}"${img ? ` style="background-image:url(${img})"` : ''}
+          aria-label="${esc(t.prodPhotoAria)}">${CAM}</button>
         <div class="mid"><b>${esc(p.nome)}</b><small>${esc(sub)}</small></div>
-        <button type="button" class="trocar">${esc(t.change)}</button></div>`;
+        <button type="button" class="trocar">${esc(t.change)}</button></div>
+      <div class="acoesFoto">
+        <button type="button" class="btn sec" id="nfCam">${esc(t.prodPhotoCam)}</button>
+        <button type="button" class="btn sec" id="nfGal">${esc(t.prodPhotoGal)}</button>
+      </div>
+      ${novo.foto ? `<small class="notaFoto">${esc(p.foto ? t.prodPhotoNoteSwap : t.prodPhotoNoteNew)}</small>` : ''}`;
     $('prodEscolhido').querySelector('.trocar').onclick = () => {
-      novo.produto = null; desenharNovo(); $('procuraQ').focus();
+      novo.produto = null; definirFotoNova(null); desenharNovo(); $('procuraQ').focus();
     };
+    $('prodEscolhido').querySelector('.fotoProd').onclick = () => $('novoFotoCam').click();
+    $('nfCam').onclick = () => $('novoFotoCam').click();
+    $('nfGal').onclick = () => $('novoFotoGal').click();
   }
+}
+
+/* ── foto do produto, escolhida durante a inclusão ── */
+
+let urlFotoNova = null;                                  // pré-visualização local da foto por enviar
+function definirFotoNova(blob) {
+  if (urlFotoNova) URL.revokeObjectURL(urlFotoNova);
+  novo.foto = blob;
+  urlFotoNova = blob ? URL.createObjectURL(blob) : null;
+}
+$('novoFotoCam').onchange = $('novoFotoGal').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f || !novo.produto) return;
+  let blob;
+  try { blob = await reduzir(f); } catch (err) { blob = f; }
+  definirFotoNova(blob);
+  desenharNovo();
+};
+
+/** Envia a foto do produto. Devolve true se ficou guardada. */
+async function enviarFotoProduto(plu, blob) {
+  const r = await api(`api/produtos/${encodeURIComponent(plu)}/foto`,
+    { method: 'PUT', headers: { 'Content-Type': blob.type === 'image/webp' ? 'image/webp' : 'image/jpeg' }, body: blob });
+  if (r) versaoFoto[plu] = Date.now();
+  return !!r;
 }
 
 /* ── leitura do código ── */
@@ -816,10 +862,12 @@ $('passoDados').onsubmit = async e => {
     r = await pedidoUser('api/lotes/manual', json('POST', { ...corpo, forcar: true }));
   }
   if (r.erro) return msgNovo('novoMsg', t.addErr[r.erro] || t.errNet);
+  // só agora o produto novo existe no servidor e tem plu: a foto vai a seguir
+  const fotoOk = novo.foto ? await enviarFotoProduto(r.lote.plu, novo.foto) : true;
   iniciarNovo();
   const l = await api('api/lotes');                    // a lista vem ordenada pela validade
   if (l) lotes = l.lotes;
-  msgNovo('novoMsg', t.added(r.lote.produto), true);
+  msgNovo('novoMsg', fotoOk ? t.added(r.lote.produto) : t.addedNoPhoto(r.lote.produto), fotoOk);
   window.scrollTo(0, 0);
 };
 
