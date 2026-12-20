@@ -141,7 +141,7 @@ const I18N = {
     passSaved: 'Contraseña cambiada.', newUser: 'Nuevo usuario',
     newPassPh: 'Contraseña (mín. 6 caracteres)', roleAdmin: 'Administrador', roleStock: 'Reponedor',
     createBtn: 'Crear usuario', setPass: 'Contraseña', del: 'Eliminar', you: '(tú)',
-    loggedAs: (n, p) => `Has entrado como ${n} · ${p}`,
+    avatarChange: 'Cambiar foto', avatarRemove: 'Quitar foto', avatarErr: 'No se ha podido guardar la foto.',
     promptPass: n => `Nueva contraseña para ${n} (mín. 6 caracteres):`,
     confirmDelUser: n => `¿Eliminar el usuario ${n}?`,
     userCreated: n => `Usuario ${n} creado.`, passChanged: n => `Contraseña de ${n} cambiada.`,
@@ -194,7 +194,7 @@ const I18N = {
     passSaved: 'Senha alterada.', newUser: 'Novo utilizador',
     newPassPh: 'Palavra-passe (mín. 6 caracteres)', roleAdmin: 'Administrador', roleStock: 'Estoquista',
     createBtn: 'Criar utilizador', setPass: 'Senha', del: 'Eliminar', you: '(você)',
-    loggedAs: (n, p) => `Entrou como ${n} · ${p}`,
+    avatarChange: 'Trocar foto', avatarRemove: 'Remover foto', avatarErr: 'Não foi possível guardar a foto.',
     promptPass: n => `Nova palavra-passe para ${n} (mín. 6 caracteres):`,
     confirmDelUser: n => `Eliminar o utilizador ${n}?`,
     userCreated: n => `Utilizador ${n} criado.`, passChanged: n => `Palavra-passe de ${n} alterada.`,
@@ -305,6 +305,7 @@ $('formLogin').onsubmit = async e => {
   if (!r.ok) { msg.textContent = T().loginErr; $('senha').select(); return; }
   $('senha').value = '';
   eu = (await r.json()).utilizador;
+  pintarPerfil();
   $('entrar').classList.add('hide');
   await carregarTudo();
   mostrar('lista');
@@ -647,6 +648,54 @@ function desenharFontes() {
   });
 }
 
+/* ───────────────────────── 10b. Perfil (foto e nome no cabeçalho) ─────── */
+/* Sem foto mostra as iniciais sobre uma cor tirada do nome, que é sempre
+   a mesma para a mesma pessoa. */
+
+const iniciais = n => String(n || '?').split(/[\s._-]+/).filter(Boolean).slice(0, 2)
+  .map(p => p[0].toUpperCase()).join('') || '?';
+function corDoNome(n) {
+  let h = 0;
+  for (const c of String(n)) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return `hsl(${h} 42% 42%)`;
+}
+function pintarAv(el, u) {
+  if (!el || !u) return;
+  el.textContent = iniciais(u.nome);
+  el.style.backgroundColor = corDoNome(u.nome);
+  el.style.backgroundImage = u.foto_v ? `url(api/utilizadores/${u.id}/foto?v=${u.foto_v})` : '';
+  el.classList.toggle('tem', !!u.foto_v);
+}
+function pintarPerfil() {
+  if (!eu) return;
+  pintarAv($('meuAv'), eu);
+  $('meuNome').textContent = eu.nome;
+  $('users').title = eu.nome;
+  pintarAv($('contaAv'), eu);
+  $('contaNome').textContent = eu.nome;
+  $('contaPapel').textContent = nomePapel(eu.papel);
+  $('tirarAv').classList.toggle('hide', !eu.foto_v);
+}
+
+$('trocarAv').onclick = () => $('avFile').click();
+$('avFile').onchange = async e => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  let blob;
+  try { blob = await reduzir(f, 400, 0.82); } catch (err) { blob = f; }
+  const r = await pedidoUser('api/minha-foto', { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: blob });
+  if (r.erro) return msgUser(T().avatarErr, false, 'senhaMsg');
+  eu = r.utilizador; pintarPerfil();
+  if (eAdmin()) carregarUtilizadores();
+};
+$('tirarAv').onclick = async () => {
+  const r = await pedidoUser('api/minha-foto', { method: 'DELETE' });
+  if (r.erro) return;
+  eu = r.utilizador; pintarPerfil();
+  if (eAdmin()) carregarUtilizadores();
+};
+
 /* ───────────────────────── 11. Utilizadores (administrador) ────────────── */
 
 const nomePapel = p => p === 'admin' ? T().roleAdmin : T().roleStock;
@@ -675,10 +724,11 @@ async function carregarUtilizadores() {
 
 function desenharUtilizadores() {
   const t = T();
-  $('quem').textContent = eu ? t.loggedAs(eu.nome, nomePapel(eu.papel)) : '';
+  pintarPerfil();
   $('soAdmin').classList.toggle('hide', !eAdmin());
   if (!eAdmin()) return;
   $('listaUsers').innerHTML = utilizadores.map(u => `<div class="usr" data-id="${u.id}">
+      <span class="av" aria-hidden="true"></span>
       <b>${esc(u.nome)} ${u.id === eu?.id ? `<small>${esc(t.you)}</small>` : ''}</b>
       <select class="papel">${['estoquista', 'admin'].map(p =>
         `<option value="${p}"${u.papel === p ? ' selected' : ''}>${esc(nomePapel(p))}</option>`).join('')}</select>
@@ -687,6 +737,7 @@ function desenharUtilizadores() {
     </div>`).join('');
   $('listaUsers').querySelectorAll('.usr').forEach(el => {
     const u = utilizadores.find(x => x.id === +el.dataset.id);
+    pintarAv(el.querySelector('.av'), u);
     el.querySelector('.papel').onchange = async e => {
       const r = await pedidoUser(`api/utilizadores/${u.id}`, json('PATCH', { papel: e.target.value }));
       if (r.erro) { msgUser(erroUser(r.erro)); e.target.value = u.papel; return; }
@@ -738,6 +789,7 @@ $('formUser').onsubmit = async e => {
   try { s = await (await fetch('api/sessao', { credentials: 'same-origin' })).json(); } catch (e) {}
   if (!s?.autenticado) return mostrarLogin();
   eu = s.utilizador;
+  pintarPerfil();
   await carregarTudo();
   mostrar('lista');
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

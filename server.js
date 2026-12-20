@@ -5,7 +5,7 @@ const express = require('express');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { q, importar, apagarRelatorio, FOTOS } = require('./db');
+const { q, importar, apagarRelatorio, FOTOS, AVATARES } = require('./db');
 
 const PORTA = +(process.env.PORT || 3000);
 const SENHA = process.env.SENHA || '';
@@ -70,7 +70,8 @@ const lerCookie = (req, nome) => (req.headers.cookie || '')
   .split(';').map(s => s.trim().split('='))
   .filter(p => p[0] === nome).map(p => decodeURIComponent(p[1] || ''))[0];
 
-const publico = u => ({ id: u.id, nome: u.nome, papel: u.papel });
+const publico = u => ({ id: u.id, nome: u.nome, papel: u.papel,
+  foto_v: u.foto_em ? Date.parse(u.foto_em) : null });   // muda quando a foto muda: fura a cache
 
 function darSessao(req, res, u) {
   res.setHeader('Set-Cookie', `sessao=${criarToken(u)}; HttpOnly; SameSite=Lax; Path=/; ` +
@@ -167,7 +168,7 @@ app.post('/api/minha-senha', autenticado, express.json({ limit: '1kb' }), (req, 
 /* ── utilizadores (só o administrador) ────────────────────────────────── */
 
 app.get('/api/utilizadores', soAdmin, (req, res) =>
-  res.json({ utilizadores: q.utilizadores.all() }));
+  res.json({ utilizadores: q.utilizadores.all().map(u => ({ ...publico(u), criado_em: u.criado_em })) }));
 
 app.post('/api/utilizadores', soAdmin, express.json({ limit: '2kb' }), (req, res) => {
   const { nome, senha, papel } = req.body || {};
@@ -201,6 +202,7 @@ app.delete('/api/utilizadores/:id', soAdmin, (req, res) => {
   if (u.id === req.utilizador.id) return res.status(409).json({ erro: 'a_si_mesmo' });
   if (u.papel === 'admin' && q.nAdmins.get().n <= 1) return res.status(409).json({ erro: 'ultimo_admin' });
   q.apagarUtilizador.run(u.id);
+  apagarAvatar(u.id);
   res.json({ ok: true });
 });
 
@@ -261,6 +263,36 @@ app.get('/api/relatorios', autenticado, (req, res) =>
 
 app.delete('/api/relatorios/:albaran', soAdmin, (req, res) =>
   res.json({ apagados: apagarRelatorio(req.params.albaran) }));
+
+/* ── foto de cada utilizador (o círculo no cabeçalho) ─────────────────── */
+/* Cada um só muda a sua. Fica em dados/avatares/<id>.jpg|webp. */
+
+const ficheiroAvatar = id => ['jpg', 'webp'].map(e => path.join(AVATARES, `${+id}.${e}`)).find(f => fs.existsSync(f));
+const apagarAvatar = id => ['jpg', 'webp'].forEach(e => fs.rmSync(path.join(AVATARES, `${+id}.${e}`), { force: true }));
+
+app.put('/api/minha-foto', autenticado,
+  express.raw({ type: ['image/jpeg', 'image/webp'], limit: '1mb' }), (req, res) => {
+    if (!req.body?.length) return res.status(400).json({ erro: 'sem_imagem' });
+    const id = req.utilizador.id, ext = req.headers['content-type'] === 'image/webp' ? 'webp' : 'jpg';
+    apagarAvatar(id);
+    fs.writeFileSync(path.join(AVATARES, `${id}.${ext}`), req.body);
+    q.fotoUtilizador.run(new Date().toISOString(), id);
+    res.json({ ok: true, utilizador: publico(q.utilizadorPorId.get(id)) });
+  });
+
+app.delete('/api/minha-foto', autenticado, (req, res) => {
+  apagarAvatar(req.utilizador.id);
+  q.fotoUtilizador.run(null, req.utilizador.id);
+  res.json({ ok: true, utilizador: publico(q.utilizadorPorId.get(req.utilizador.id)) });
+});
+
+app.get('/api/utilizadores/:id/foto', autenticado, (req, res) => {
+  const f = ficheiroAvatar(req.params.id);
+  if (!f) return res.status(404).end();
+  res.type(f.endsWith('.webp') ? 'image/webp' : 'image/jpeg');
+  res.setHeader('Cache-Control', 'private, max-age=86400');
+  fs.createReadStream(f).pipe(res);
+});
 
 /* ── fotos ────────────────────────────────────────────────────────────── */
 /* O telemóvel reduz a imagem antes de a enviar, por isso aqui só se grava. */

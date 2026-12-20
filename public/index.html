@@ -51,6 +51,15 @@ button{cursor:pointer;border:0;background:none}
 @media(prefers-color-scheme:dark){#bar{background:#0d1117;border-bottom:1px solid var(--line);color:var(--ink)}}
 #bar h1{margin:0;font-size:17px;font-weight:650;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #bar button,#bar select{color:inherit;font-size:13px;padding:6px;border-radius:8px}
+#logo{width:34px;height:34px;border-radius:10px;flex:0 0 auto;border:1.5px solid rgba(255,255,255,.6);box-shadow:0 1px 4px rgba(0,0,0,.18)}
+@media(prefers-color-scheme:dark){#logo{border-color:var(--line)}}
+.av{width:32px;height:32px;border-radius:50%;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;letter-spacing:.02em;color:#fff;background:#64748b center/cover no-repeat;border:2px solid rgba(255,255,255,.7)}
+.av.tem{color:transparent}
+@media(prefers-color-scheme:dark){.av{border-color:var(--line)}}
+#bar .perfil{display:flex;align-items:center;gap:8px;padding:3px 12px 3px 3px;border-radius:999px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);max-width:46vw}
+@media(prefers-color-scheme:dark){#bar .perfil{background:var(--card);border-color:var(--line)}}
+#meuNome{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:430px){#meuNome{display:none}#bar .perfil{padding:3px}}
 #lang{font-weight:650;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);padding:5px 6px}
 #lang option{color:#14181f;background:#fff}
 @media(prefers-color-scheme:dark){#lang{background:var(--card);border-color:var(--line)}}
@@ -60,9 +69,10 @@ button{cursor:pointer;border:0;background:none}
 </style>
 <header id="bar">
   <button id="back" class="hide" data-i18n-aria="backAria">‹</button>
+  <img id="logo" src="icon-192.png" alt="">
   <h1 id="title">Control de Caducidades</h1>
   <select id="lang" data-i18n-aria="langAria"><option value="es">ES</option><option value="pt">PT</option></select>
-  <button id="users" class="hide" data-i18n="usersBtn"></button>
+  <button id="users" class="hide perfil" data-i18n-aria="usersBtn"><span class="av" id="meuAv" aria-hidden="true"></span><span id="meuNome"></span></button>
   <button id="sair" data-i18n="logout"></button>
 </header>
 
@@ -157,6 +167,14 @@ h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--
 #quem{color:var(--mut);font-size:13px;margin-bottom:12px}
 .usr{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 13px;margin-bottom:7px;font-size:14px}
 .usr b{flex:1;min-width:110px}
+.usr .av{width:30px;height:30px;font-size:12px;border-width:0}
+#perfilCard{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+#perfilCard .av{width:68px;height:68px;font-size:24px;border:3px solid var(--line)}
+#perfilCard .quem{flex:1;min-width:140px}
+#perfilCard .quem b{display:block;font-size:18px;line-height:1.25}
+#perfilCard .quem small{color:var(--mut);font-size:13px}
+#perfilCard .acoes{display:flex;gap:8px;width:100%}
+#perfilCard .acoes .btn{flex:1;text-align:center;padding:10px;font-size:14px}
 .usr select,.usr button{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:13px}
 .usr .del{color:var(--bad);font-weight:600}
 .cartao{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;display:grid;gap:9px}
@@ -165,7 +183,15 @@ h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--
 .umsg.bad{color:var(--bad)}.umsg.ok{color:var(--ok)}
 </style>
 <main id="utilizadores" class="wrap hide">
-  <div id="quem"></div>
+  <div id="perfilCard" class="cartao">
+    <span class="av" id="contaAv" aria-hidden="true"></span>
+    <div class="quem"><b id="contaNome"></b><small id="contaPapel"></small></div>
+    <div class="acoes">
+      <button class="btn sec" id="trocarAv" data-i18n="avatarChange"></button>
+      <button class="btn sec" id="tirarAv" data-i18n="avatarRemove"></button>
+    </div>
+    <input type="file" id="avFile" accept="image/*" hidden>
+  </div>
   <form id="formSenha" class="cartao">
     <strong data-i18n="myPass"></strong>
     <input type="password" id="msAtual" autocomplete="current-password" data-i18n-ph="curPassPh">

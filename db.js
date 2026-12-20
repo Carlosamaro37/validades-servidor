@@ -7,7 +7,9 @@ const path = require('path');
 
 const DIR = process.env.DATA_DIR || path.join(__dirname, 'dados');
 const FOTOS = path.join(DIR, 'fotos');
+const AVATARES = path.join(DIR, 'avatares');          // foto de cada utilizador: <id>.jpg
 fs.mkdirSync(FOTOS, { recursive: true });
+fs.mkdirSync(AVATARES, { recursive: true });
 
 const db = new Database(path.join(DIR, 'validades.db'));
 db.pragma('journal_mode = WAL');
@@ -61,7 +63,7 @@ CREATE INDEX IF NOT EXISTS i_lotes_plu     ON lotes (plu);
 /* Colunas acrescentadas depois da primeira versão: bases antigas recebem-nas
    aqui, sem perder nada. Guarda-se o nome, não o id, para o registo continuar
    legível mesmo que a conta seja apagada. */
-for (const [tabela, coluna] of [['lotes', 'vendido_por'], ['produtos', 'foto_por']])
+for (const [tabela, coluna] of [['lotes', 'vendido_por'], ['produtos', 'foto_por'], ['utilizadores', 'foto_em']])
   if (!db.prepare(`SELECT 1 FROM pragma_table_info(?) WHERE name = ?`).get(tabela, coluna))
     db.exec(`ALTER TABLE ${tabela} ADD COLUMN ${coluna} TEXT`);
 
@@ -107,7 +109,8 @@ const q = {
   apagarLotes: db.prepare(`DELETE FROM lotes WHERE albaran = ?`),
   apagarRel:   db.prepare(`DELETE FROM relatorios WHERE albaran = ?`),
 
-  utilizadores: db.prepare(`SELECT id, nome, papel, criado_em FROM utilizadores ORDER BY nome`),
+  utilizadores: db.prepare(`SELECT id, nome, papel, criado_em, foto_em FROM utilizadores ORDER BY nome`),
+  fotoUtilizador: db.prepare(`UPDATE utilizadores SET foto_em = ? WHERE id = ?`),   // não sobe a versão: a sessão fica
   nUtilizadores: db.prepare(`SELECT COUNT(*) AS n FROM utilizadores`),
   nAdmins:      db.prepare(`SELECT COUNT(*) AS n FROM utilizadores WHERE papel = 'admin'`),
   utilizadorPorNome: db.prepare(`SELECT * FROM utilizadores WHERE nome = ?`),
@@ -153,4 +156,4 @@ const apagarRelatorio = db.transaction(albaran => {
   return n;
 });
 
-module.exports = { db, q, importar, apagarRelatorio, DIR, FOTOS };
+module.exports = { db, q, importar, apagarRelatorio, DIR, FOTOS, AVATARES };

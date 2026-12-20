@@ -167,6 +167,9 @@ Tudo abaixo de `/api/` pede sessão, menos `login` e `sessao`.
 | PATCH | `/api/utilizadores/:id` | `{senha?, papel?}` (**admin**) |
 | DELETE | `/api/utilizadores/:id` | apaga um (**admin**) |
 | POST | `/api/minha-senha` | `{atual, nova}` troca a própria senha |
+| PUT | `/api/minha-foto` | corpo = JPEG ou WebP: a foto do próprio utilizador |
+| DELETE | `/api/minha-foto` | remove a própria foto |
+| GET | `/api/utilizadores/:id/foto` | a foto de um utilizador |
 | PUT | `/api/produtos/:plu/foto` | corpo = JPEG ou WebP |
 | GET | `/api/produtos/:plu/foto` | devolve a imagem |
 | DELETE | `/api/produtos/:plu/foto` | apaga a foto |
