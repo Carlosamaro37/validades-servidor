@@ -194,7 +194,7 @@ const I18N = {
     scanHintPhoto: 'Haz una foto del código de barras, bien de cerca y con luz.',
     scanNoLive: 'La cámara en directo necesita HTTPS. Usa la foto del código.',
     scanReading: 'Leyendo el código…', scanFail: 'No se ha podido leer el código. Prueba otra foto o escríbelo.',
-    scanCamErr: 'No se ha podido abrir la cámara.',
+    scanCamErr: 'No se ha podido abrir la cámara.', scanAria: 'Escanear código de barras', scanAim: 'Apunta al código de barras',
     eanBad: 'Código no válido. Revisa los números.',
     eanKnown: e => `Código ${e} reconocido.`,
     eanNew: e => `Código ${e} nuevo: elige a qué producto pertenece o crea uno. Se recordará para la próxima vez.`,
@@ -307,7 +307,7 @@ const I18N = {
     scanHintPhoto: 'Tire uma foto do código de barras, de perto e com luz.',
     scanNoLive: 'A câmera ao vivo precisa de HTTPS. Use a foto do código.',
     scanReading: 'Lendo o código…', scanFail: 'Não foi possível ler o código. Tente outra foto ou digite.',
-    scanCamErr: 'Não foi possível abrir a câmera.',
+    scanCamErr: 'Não foi possível abrir a câmera.', scanAria: 'Escanear código de barras', scanAim: 'Aponte para o código de barras',
     eanBad: 'Código inválido. Confira os números.',
     eanKnown: e => `Código ${e} reconhecido.`,
     eanNew: e => `Código ${e} novo: escolha a que produto pertence ou crie um. Fica guardado para a próxima vez.`,
@@ -414,7 +414,7 @@ function mostrarLogin() {
   $('produtos').classList.add('hide');
   $('catSheet').classList.add('hide');
   $('mais').classList.add('hide');
-  pararLeitor();
+  pararLeitor(); fecharScan();
   $('users').classList.add('hide');
   setTimeout(() => ($('utilizador').value ? $('senha') : $('utilizador')).focus(), 50);
 }
@@ -498,6 +498,7 @@ function aplicarIdioma() {
 function mostrar(nome) {
   if ((nome === 'importar' || nome === 'vendidos') && !eAdmin()) nome = 'lista';
   if (ecra === 'novo' && nome !== 'novo') pararLeitor();
+  fecharScan();
   ecra = nome;
   for (const e of ['lista', 'importar', 'utilizadores', 'vendidos', 'novo', 'classificar', 'produtos']) $(e).classList.toggle('hide', nome !== e);
   $('mais').classList.toggle('hide', nome !== 'lista' || !eu);
@@ -543,6 +544,9 @@ document.querySelectorAll('.tiles button').forEach(b => b.onclick = () => {
 });
 $('q').oninput = () => { busca = $('q').value; $('qx').classList.toggle('hide', !busca); desenhar(); };
 $('q').onkeydown = e => { if (e.key === 'Enter') $('q').blur(); };
+$('qScan').onclick = () => escanearPara(cod => {
+  $('q').value = busca = cod; $('qx').classList.remove('hide'); filtro = 'todos'; desenhar();
+});
 $('qx').onclick = () => { busca = ''; $('q').value = ''; $('qx').classList.add('hide'); desenhar(); $('q').focus(); };
 
 const CAM = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5A1.5 1.5 0 0 1 4.5 7h2L8 5h8l1.5 2h2A1.5 1.5 0 0 1 21 8.5v9A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.4"/></svg>';
@@ -683,6 +687,9 @@ async function carregarCatalogo() {
   r.produtos.forEach(p => { if (p.foto_v) versaoFoto[p.plu] = p.foto_v; });
   if (ecra === 'produtos') desenharCatalogo();
 }
+$('cqScan').onclick = () => escanearPara(cod => {
+  $('cq').value = cbusca = cod; cAberto = null; carregarCatalogo();
+});
 $('cq').oninput = () => {
   cbusca = $('cq').value.trim();
   clearTimeout(relogioCat); relogioCat = setTimeout(carregarCatalogo, 250);
@@ -738,6 +745,7 @@ function detalheProduto(p) {
     <div class="eans">${p.eans.length ? p.eans.map(e => `<span>${esc(e)}${eAdmin() ? `<button data-ean="${esc(e)}" aria-label="${esc(t.cUnlink(e))}">✕</button>` : ''}</span>`).join('')
                                       : `<small>${esc(t.cNoEans)}</small>`}</div>
     <div class="linha"><input class="novoEan" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="${esc(t.cAddEanPh)}">
+      <button class="btn sec escEan" aria-label="${esc(t.scanAria)}" style="padding:9px 10px">${BARRAS}</button>
       <button class="btn sec ligar">${esc(t.cAddEan)}</button></div>
     ${p.manual && eAdmin() ? `<b style="font-size:13px;margin-top:4px">${esc(t.cFuseTitle)}</b><small>${esc(t.cFuseHint)}</small>
       <div class="linha"><input class="paraPlu" inputmode="numeric" maxlength="32" autocomplete="off" placeholder="${esc(t.cFusePh)}">
@@ -762,6 +770,7 @@ function ligarDetalhe(el, p) {
     await carregarCatalogo();
   };
   el.querySelector('.ligar').onclick = () => ligar(false);
+  el.querySelector('.escEan').onclick = () => escanearPara(cod => { inp.value = cod; ligar(false); });
   inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); ligar(false); } };
   el.querySelectorAll('.eans button').forEach(b => b.onclick = async () => {
     const ean = b.dataset.ean;
@@ -1136,6 +1145,69 @@ function pararLeitor() {
   $('leitor')?.classList.add('hide');
   if (ecra === 'novo') $('escanear').classList.toggle('hide', !podeAoVivo());
 }
+
+/* Leitor para as barras de pesquisa: abre por cima de qualquer ecrã, lê um
+   código e entrega-o a quem pediu. Sem câmera ao vivo (http, navegador
+   antigo) abre logo a câmera de fotos. */
+let scanCb = null, scanFluxo = null, scanLaco = null;
+const BARRAS = '<svg viewBox="0 0 24 24" aria-hidden="true" style="width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;vertical-align:middle"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M10 8v8M13 8v8M17 8v8"/></svg>';
+const scanAviso = (txt, mau) => { $('scanMsg').textContent = txt; $('scanMsg').className = mau ? 'bad' : ''; };
+
+async function escanearPara(cb) {
+  scanCb = cb;
+  if (!podeAoVivo()) return $('scanFile').click();
+  $('scanSheet').classList.remove('hide', 'semVideo');
+  scanAviso(T().scanAim);
+  try {
+    scanFluxo = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+  } catch (e) { $('scanSheet').classList.add('semVideo'); return scanAviso(T().scanCamErr, true); }
+  if (!scanCb) return fecharScan();                  // fechado enquanto pedia a câmera
+  const v = $('scanVideo');
+  v.srcObject = scanFluxo;
+  await v.play().catch(() => {});
+  const det = await obterLeitor().catch(() => null);
+  if (!det) { pararScanVideo(); $('scanSheet').classList.add('semVideo'); return scanAviso(T().scanFail, true); }
+  let ocupado = false;
+  scanLaco = setInterval(async () => {
+    if (ocupado || !scanFluxo || v.readyState < 2) return;
+    ocupado = true;
+    const cod = await det.detectar(v).catch(() => null);
+    ocupado = false;
+    if (cod && scanFluxo) { navigator.vibrate?.(80); entregarScan(cod); }
+  }, 300);
+}
+function pararScanVideo() {
+  clearInterval(scanLaco); scanLaco = null;
+  scanFluxo?.getTracks().forEach(t => t.stop()); scanFluxo = null;
+  const v = $('scanVideo'); if (v) v.srcObject = null;
+}
+function fecharScan() {
+  pararScanVideo(); scanCb = null;
+  $('scanSheet')?.classList.add('hide');
+}
+function entregarScan(cod) {
+  const cb = scanCb;
+  fecharScan();
+  cb?.(String(cod).replace(/\D/g, '') || String(cod));
+}
+$('scanFechar').onclick = fecharScan;
+$('scanFoto').onclick = () => { pararScanVideo(); $('scanFile').click(); };
+$('scanFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) { if (!scanFluxo) fecharScan(); return; }
+  $('scanSheet').classList.remove('hide'); $('scanSheet').classList.add('semVideo');
+  scanAviso(T().scanReading);
+  let cod = null;
+  try {
+    const det = await obterLeitor();
+    const img = await createImageBitmap(f, { imageOrientation: 'from-image' });
+    cod = await det.detectar(img, true);
+    img.close?.();
+  } catch (err) {}
+  if (cod) entregarScan(cod); else scanAviso(T().scanFail, true);
+};
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('scanSheet').classList.contains('hide')) fecharScan(); });
 
 $('escanear').onclick = abrirLeitor;
 $('pararLeitor').onclick = pararLeitor;
