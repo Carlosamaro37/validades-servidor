@@ -401,6 +401,10 @@ app.post('/api/produtos/:plu/fundir', autenticado, express.json({ limit: '1kb' }
 const CORES = ['azul', 'ambar', 'verde', 'vermelho', 'roxo', 'cinza'];
 const nomeCategoria = n => String(n ?? '').trim().replace(/\s+/g, ' ').slice(0, 40);
 
+// a categoria de cada produto já conhecido, para a revisão do albarán vir preenchida
+app.get('/api/produtos/categorias', autenticado, (req, res) =>
+  res.json({ mapa: Object.fromEntries(q.mapaCategorias.all().map(p => [p.plu, p.categoria_id])) }));
+
 app.get('/api/categorias', autenticado, (req, res) =>
   res.json({ categorias: q.categorias.all() }));
 
@@ -473,13 +477,15 @@ app.post('/api/lotes/:id/repor', autenticado, (req, res) => {
 
 app.post('/api/importar', soAdmin, express.json({ limit: '4mb' }), (req, res) => {
   const { albaran, proveedor, fecha, ficheiro, itens, excluidos } = req.body || {};
+  const catIds = new Set(q.categorias.all().map(c => c.id));
   const limpar = l => (Array.isArray(l) ? l : []).filter(i => i && typeof i.produto === 'string' && i.produto.trim())
     .slice(0, 2000)
     .map(i => ({ plu: i.plu ? String(i.plu).slice(0, 32) : null,
                  produto: String(i.produto).slice(0, 300),
                  lote: i.lote ? String(i.lote).slice(0, 64) : null,
                  caducidad: /^\d{2}\/\d{2}\/\d{4}$/.test(i.caducidad || '') ? i.caducidad : null,
-                 cajas: i.cajas, unidades: i.unidades, estado: i.estado }));
+                 cajas: i.cajas, unidades: i.unidades, estado: i.estado,
+                 categoria_id: catIds.has(+i.categoria_id) ? +i.categoria_id : null }));
   // itens = o que entra na lista; excluidos = o que se retirou na revisão (só histórico).
   // Pode retirar-se tudo: o albarán fica registado na mesma.
   const limpos = limpar(itens), fora = limpar(excluidos);

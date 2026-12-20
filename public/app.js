@@ -179,7 +179,9 @@ const I18N = {
     resTitle: 'Resultado de la importación', resNew: n => `${n} productos nuevos`, resUpd: n => `${n} actualizados`,
     resAlb: a => `Albarán ${a}`,
     pvTitle: 'Revisa antes de incluir', pvHint: 'Quita lo que no necesitas controlar (por ejemplo, carne que se vende enseguida). Lo quitado no entra en la lista, pero queda en el historial del albarán.',
-    pvAll: 'Todos', pvNoExp: 'Sin caducidad', pvOutNoExp: n => `Quitar los ${n} sin caducidad`, pvInNoExp: n => `Volver a incluir los ${n} sin caducidad`,
+    pvCatAlb: 'Categoría para todo el albarán:', pvCatPick: '— Elegir —', pvCatNone: 'Sin categoría',
+    pvAll: 'Todos', pvNoExp: 'Sin caducidad', pvOutNoExp: n => n === 1 ? 'Quitar el que no tiene caducidad' : `Quitar los ${n} sin caducidad`,
+    pvInNoExp: n => n === 1 ? 'Volver a incluir el que no tiene caducidad' : `Volver a incluir los ${n} sin caducidad`,
     pvSearch: 'Buscar en el albarán', pvOut: 'Quitar', pvIn: 'Incluir', pvAlready: 'Ya en la lista',
     pvCount: (n, m) => `${n} de ${m} se incluirán`, pvGo: n => `Incluir en la lista (${n})`, pvNone: 'Nada que coincida.',
     resOut: n => n === 1 ? '1 quitado en la revisión' : `${n} quitados en la revisión`,
@@ -310,7 +312,9 @@ const I18N = {
     resTitle: 'Resultado da importação', resNew: n => `${n} produtos novos`, resUpd: n => `${n} atualizados`,
     resAlb: a => `Albarán ${a}`,
     pvTitle: 'Revise antes de incluir', pvHint: 'Tire o que não precisa controlar (por exemplo, carne que vende logo). O que tirar não entra na lista, mas fica no histórico do albarán.',
-    pvAll: 'Todos', pvNoExp: 'Sem validade', pvOutNoExp: n => `Tirar os ${n} sem validade`, pvInNoExp: n => `Voltar a incluir os ${n} sem validade`,
+    pvCatAlb: 'Categoria para todo o albarán:', pvCatPick: '— Escolher —', pvCatNone: 'Sem categoria',
+    pvAll: 'Todos', pvNoExp: 'Sem validade', pvOutNoExp: n => n === 1 ? 'Tirar o que não tem validade' : `Tirar os ${n} sem validade`,
+    pvInNoExp: n => n === 1 ? 'Voltar a incluir o que não tem validade' : `Voltar a incluir os ${n} sem validade`,
     pvSearch: 'Buscar no albarán', pvOut: 'Tirar', pvIn: 'Incluir', pvAlready: 'Já na lista',
     pvCount: (n, m) => `${n} de ${m} serão incluídos`, pvGo: n => `Incluir na lista (${n})`, pvNone: 'Nada encontrado.',
     resOut: n => n === 1 ? '1 tirado na revisão' : `${n} tirados na revisão`,
@@ -1613,6 +1617,9 @@ async function importar(ficheiros) {
   }
   if (erros.length) { res.innerHTML = `<h3>${esc(t.resTitle)}</h3>` + erros.map(l => `<div>${l}</div>`).join(''); res.classList.remove('hide'); }
   if (!lidos.length) return;
+  // a categoria que cada produto já tem na base vem preenchida; muda-se aqui
+  const cats = (categorias.length && await api('api/produtos/categorias'))?.mapa || {};
+  lidos.forEach(x => x.lido.itens.forEach(it => { if (it.plu && it.categoria_id == null) it.categoria_id = cats[it.plu] ?? null; }));
   previa = lidos; pvBusca = ''; pvFiltro = 'todos';
   desenharPrevia();
   $('previa').scrollIntoView({ block: 'start' });
@@ -1639,11 +1646,17 @@ function desenharPrevia() {
         const meta = [it.plu && `PLU ${it.plu}`, it.lote && `${t.lot} ${it.lote}`, it.caducidad || t.noExp,
                       t.qty(it.cajas, it.unidades)].filter(Boolean).map(esc).join(' · ');
         return `<div class="pvRow${fora ? ' fora' : ''}" data-k="${k}" data-i="${i}">
-          <div class="mid"><b>${esc(it.produto)}</b><small>${meta}</small>${ja ? `<span class="tag">${esc(t.pvAlready)}</span>` : ''}</div>
+          <div class="mid"><b>${esc(it.produto)}</b><small>${meta}</small>${ja ? `<span class="tag">${esc(t.pvAlready)}</span>` : ''}
+            ${categorias.length && it.plu ? `<select class="pvCat" aria-label="${esc(t.catLabel)}">
+              <option value="">${esc(t.pvCatNone)}</option>
+              ${categorias.map(c => `<option value="${c.id}"${it.categoria_id === c.id ? ' selected' : ''}>${esc(c.nome)}</option>`).join('')}
+            </select>` : ''}</div>
           <button type="button">${esc(fora ? t.pvIn : t.pvOut)}</button></div>`;
       }).join('');
     return `<section class="pvAlb"><div class="pvCab"><b>${esc(t.alb)} ${esc(p.lido.albaran)}</b>
         <small>${[p.lido.proveedor, p.lido.fecha, t.pvCount(p.lido.itens.length - p.fora.size, p.lido.itens.length)].filter(Boolean).map(esc).join(' · ')}</small></div>
+      ${categorias.length ? `<label class="pvCatAlb" data-k="${k}">${esc(t.pvCatAlb)}
+        <select><option value="">${esc(t.pvCatPick)}</option>${categorias.map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('')}</select></label>` : ''}
       ${rows || `<div class="pvRow"><small>${esc(t.pvNone)}</small></div>`}</section>`;
   }).join('');
   el.innerHTML = `<div class="pvTopo"><h3>${esc(t.pvTitle)}</h3><p>${esc(t.pvHint)}</p>
@@ -1661,6 +1674,16 @@ function desenharPrevia() {
   el.querySelectorAll('.pvRow[data-k] button').forEach(btn => btn.onclick = () => {
     const r = btn.closest('.pvRow'), p = previa[+r.dataset.k], i = +r.dataset.i;
     p.fora.has(i) ? p.fora.delete(i) : p.fora.add(i);
+    const y = window.scrollY;
+    desenharPrevia(); window.scrollTo(0, y);
+  });
+  el.querySelectorAll('.pvCat').forEach(sel => sel.onchange = () => {
+    const r = sel.closest('.pvRow');
+    previa[+r.dataset.k].lido.itens[+r.dataset.i].categoria_id = sel.value ? +sel.value : null;
+  });
+  el.querySelectorAll('.pvCatAlb select').forEach(sel => sel.onchange = () => {
+    if (!sel.value) return;
+    previa[+sel.closest('.pvCatAlb').dataset.k].lido.itens.forEach(it => { if (it.plu) it.categoria_id = +sel.value; });
     const y = window.scrollY;
     desenharPrevia(); window.scrollTo(0, y);
   });

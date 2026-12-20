@@ -184,6 +184,7 @@ const q = {
   soltarCategoria: db.prepare(`UPDATE produtos SET categoria_id = NULL WHERE categoria_id = ?`),
   apagarCategoria: db.prepare(`DELETE FROM categorias WHERE id = ?`),
   classificar: db.prepare(`UPDATE produtos SET categoria_id = ? WHERE plu = ?`),
+  mapaCategorias: db.prepare(`SELECT plu, categoria_id FROM produtos WHERE categoria_id IS NOT NULL`),
 
   porEan: db.prepare(`SELECT e.ean, p.plu, p.nome, p.foto, p.foto_em, p.categoria_id
     FROM eans e JOIN produtos p ON p.plu = e.plu WHERE e.ean = ?`),
@@ -270,6 +271,7 @@ const importar = db.transaction((cab, itens, ficheiro, por, excluidos = []) => {
     };
     linha.chave = [linha.albaran || '', linha.plu || '', linha.lote || ''].join('|');
     if (linha.plu) q.produto.run(linha.plu, linha.produto);   // a base de produtos regista sempre
+    if (linha.plu && it.categoria_id) q.classificar.run(it.categoria_id, linha.plu);   // escolhida na revisão
     const registo = { albaran: linha.albaran, plu: linha.plu, produto: linha.produto, lote: linha.lote,
                       caducidad: linha.caducidad, cajas: linha.cajas, unidades: linha.unidades,
                       estado: linha.estado, lote_id: null };

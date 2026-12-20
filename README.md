@@ -68,7 +68,9 @@ albarán para rever. Cada linha tem **Quitar** (e **Incluir** para voltar
 atrás), há uma pesquisa dentro do albarán e os que já estão na lista com a
 mesma validade aparecem marcados. Quando há produtos sem validade, aparece o
 filtro **Sin caducidad** e um botão para tirar (ou voltar a incluir) todos
-eles de uma vez. Só **Incluir en la lista** grava. O que se
+eles de uma vez. A **categoria** escolhe-se aqui também: para o albarán inteiro
+(um seletor no topo) ou item a item; vem preenchida com a que o produto já tem
+na base. Só **Incluir en la lista** grava. O que se
 tira (por exemplo, carne que se vende logo) não entra na lista nem na base de
 produtos, mas fica no histórico do albarán.
 
