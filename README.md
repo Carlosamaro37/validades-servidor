@@ -42,6 +42,21 @@ docker network ls | grep traefik
 Depois abra o endereço no telemóvel e instale no ecrã principal, como fez com
 as outras.
 
+## Categorias
+
+Cada albarán traz refrigerados e secos misturados, e o relatório não diz qual
+é qual. A categoria fica no **produto** (PLU): classificado uma vez, chega já
+separado em todos os albaranes seguintes.
+
+- Na lista, abas no topo: Todas · cada categoria · Sin categoría. Os
+  contadores (vencidos, hoje, 7 dias) contam só a aba escolhida.
+- Cada cartão tem a etiqueta da categoria; tocar nela muda-a.
+- Depois de importar, ou pelo aviso na lista, a tela **Clasificar** mostra só
+  os produtos sem categoria: um toque por produto, ou todos os que faltam de
+  uma vez.
+- O administrador cria, renomeia, muda a cor e apaga categorias em **Cuenta**.
+  Começa com Refrigerados e Seco.
+
 ## Atualizar no VPS
 
 No servidor a app corre em Docker Swarm, como a stack `validades` (serviço
@@ -211,6 +226,7 @@ Tudo abaixo de `/api/` pede sessão, menos `login` e `sessao`.
 | POST | `/api/categorias` | `{nome, cor?}` cria uma (**admin**) |
 | PATCH | `/api/categorias/:id` | `{nome?, cor?}` (**admin**) |
 | DELETE | `/api/categorias/:id` | apaga; os produtos dela ficam sem categoria (**admin**) |
+| POST | `/api/categorias/classificar` | `{plus[], categoria_id \| null}` classifica vários de uma vez |
 | PUT | `/api/produtos/:plu/categoria` | `{categoria_id \| null}` classifica um produto |
 | GET | `/api/ean/:ean` | a que produto pertence um código de barras (`produto: null` se ainda não se conhece) |
 | GET | `/api/produtos?q=` | procura produtos por nome ou PLU, sem ligar a acentos |

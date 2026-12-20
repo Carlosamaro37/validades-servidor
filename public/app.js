@@ -205,7 +205,22 @@ const I18N = {
     expMissing: 'Indica la caducidad o marca «Sin caducidad».',
     added: p => `Añadido: ${p}. Puedes escanear el siguiente.`,
     dupTitle: 'Ya está en la lista', dupText: 'Este producto ya está en la lista con la misma caducidad y lote. ¿Añadirlo otra vez?',
-    dupYes: 'Añadir igualmente', addedBy: n => `Añadido por ${n}`,
+    dupYes: 'Añadir igualmente',
+    catAll: 'Todas', catNone: 'Sin categoría', catsTitle: 'Categorías', newCat: 'Nueva categoría',
+    catNamePh: 'Nombre (ej. Congelados)', createCatBtn: 'Crear categoría', catLabel: 'Categoría', save: 'Guardar',
+    catProducts: n => n === 1 ? '1 producto' : `${n} productos`,
+    catDelTitle: n => `¿Eliminar la categoría «${n}»?`,
+    catDelText: k => k ? `Los ${k} productos de esta categoría quedarán sin categoría. No se borra ningún producto.` : 'No hay productos en esta categoría.',
+    catSaved: 'Categoría guardada.', catCreated: n => `Categoría «${n}» creada.`,
+    catErr: { nome_invalido: 'El nombre debe tener al menos 2 letras.', nome_em_uso: 'Ya existe una categoría con ese nombre.' },
+    cores: { azul: 'Azul', ambar: 'Ámbar', verde: 'Verde', vermelho: 'Rojo', roxo: 'Morado', cinza: 'Gris' },
+    classTitle: 'Clasificar productos', classBanner: n => n === 1 ? '1 producto sin categoría' : `${n} productos sin categoría`,
+    classBtn: 'Clasificar', classLeft: n => n === 1 ? 'Falta 1 producto por clasificar. Un toque en la categoría y pasa al siguiente.' : `Faltan ${n} productos por clasificar. Un toque en la categoría y pasa al siguiente.`,
+    classDone: 'Todos los productos de la lista tienen categoría.', backList: 'Volver a la lista',
+    classAll: n => `Poner los ${n} que faltan en:`, classAllConfirm: (n, c) => `¿Poner los ${n} productos que faltan en «${c}»?`,
+    classImport: n => n === 1 ? 'Clasificar 1 producto sin categoría' : `Clasificar ${n} productos sin categoría`,
+    pickCat: 'Elegir categoría',
+    addedBy: n => `Añadido por ${n}`,
     prodPhotoCam: 'Hacer foto', prodPhotoGal: 'Galería', prodPhotoAria: 'Foto del producto',
     prodPhotoNoteNew: 'La foto se guarda al añadir el producto a la lista.',
     prodPhotoNoteSwap: 'La foto nueva sustituye a la actual al añadir a la lista.',
@@ -287,7 +302,22 @@ const I18N = {
     expMissing: 'Indique a validade ou marque «Sem validade».',
     added: p => `Adicionado: ${p}. Pode escanear o próximo.`,
     dupTitle: 'Já está na lista', dupText: 'Este produto já está na lista com a mesma validade e lote. Adicionar de novo?',
-    dupYes: 'Adicionar mesmo assim', addedBy: n => `Adicionado por ${n}`,
+    dupYes: 'Adicionar mesmo assim',
+    catAll: 'Todas', catNone: 'Sem categoria', catsTitle: 'Categorias', newCat: 'Nova categoria',
+    catNamePh: 'Nome (ex. Congelados)', createCatBtn: 'Criar categoria', catLabel: 'Categoria', save: 'Guardar',
+    catProducts: n => n === 1 ? '1 produto' : `${n} produtos`,
+    catDelTitle: n => `Eliminar a categoria «${n}»?`,
+    catDelText: k => k ? `Os ${k} produtos desta categoria vão ficar sem categoria. Nenhum produto é apagado.` : 'Não há produtos nesta categoria.',
+    catSaved: 'Categoria guardada.', catCreated: n => `Categoria «${n}» criada.`,
+    catErr: { nome_invalido: 'O nome tem de ter pelo menos 2 letras.', nome_em_uso: 'Já existe uma categoria com esse nome.' },
+    cores: { azul: 'Azul', ambar: 'Âmbar', verde: 'Verde', vermelho: 'Vermelho', roxo: 'Roxo', cinza: 'Cinza' },
+    classTitle: 'Classificar produtos', classBanner: n => n === 1 ? '1 produto sem categoria' : `${n} produtos sem categoria`,
+    classBtn: 'Classificar', classLeft: n => n === 1 ? 'Falta 1 produto para classificar. Um toque na categoria e passa ao próximo.' : `Faltam ${n} produtos para classificar. Um toque na categoria e passa ao próximo.`,
+    classDone: 'Todos os produtos da lista têm categoria.', backList: 'Voltar à lista',
+    classAll: n => `Pôr os ${n} que faltam em:`, classAllConfirm: (n, c) => `Pôr os ${n} produtos que faltam em «${c}»?`,
+    classImport: n => n === 1 ? 'Classificar 1 produto sem categoria' : `Classificar ${n} produtos sem categoria`,
+    pickCat: 'Escolher categoria',
+    addedBy: n => `Adicionado por ${n}`,
     prodPhotoCam: 'Tirar foto', prodPhotoGal: 'Galeria', prodPhotoAria: 'Foto do produto',
     prodPhotoNoteNew: 'A foto é guardada ao adicionar o produto à lista.',
     prodPhotoNoteSwap: 'A foto nova substitui a atual ao adicionar à lista.',
@@ -312,7 +342,8 @@ const T = () => I18N[idioma];
 
 /* ───────────────────────── 3. Estado e API ─────────────────────────────── */
 
-let lotes = [], relatorios = [], utilizadores = [], vendidos = [], eu = null;   // eu = {id, nome, papel}
+let lotes = [], relatorios = [], utilizadores = [], vendidos = [], categorias = [], eu = null;
+let aba = (() => { try { return localStorage.getItem('validades-aba') || 'todas'; } catch (e) { return 'todas'; } })();   // eu = {id, nome, papel}
 const eAdmin = () => eu?.papel === 'admin';
 let ecra = 'lista', filtro = 'todos', busca = '', desfazer = null, relogio = null, pluFoto = null;
 
@@ -346,6 +377,8 @@ function mostrarLogin() {
   $('utilizadores').classList.add('hide');
   $('vendidos').classList.add('hide');
   $('novo').classList.add('hide');
+  $('classificar').classList.add('hide');
+  $('catSheet').classList.add('hide');
   $('mais').classList.add('hide');
   pararLeitor();
   $('users').classList.add('hide');
@@ -388,14 +421,25 @@ async function carregarTudo() {
   }
   const b = await api('api/relatorios');
   if (b) relatorios = b.relatorios;
+  const c = await api('api/categorias');
+  if (c) categorias = c.categorias;
+  if (aba !== 'todas' && aba !== 'sem' && !categorias.some(x => String(x.id) === String(aba))) aba = 'todas';
   redesenhar();
 }
 
 /* ───────────────────────── 6. Filtro e pesquisa ────────────────────────── */
 
+/** Os lotes da aba escolhida (Todas, uma categoria, ou Sem categoria). */
+function lotesDaAba() {
+  if (aba === 'todas') return lotes;
+  if (aba === 'sem') return lotes.filter(l => l.categoria_id == null);
+  return lotes.filter(l => String(l.categoria_id) === String(aba));
+}
+const catDe = id => categorias.find(c => c.id === id);
+
 function visiveis() {
   const t = termos();
-  return lotes.filter(i => {
+  return lotesDaAba().filter(i => {
     if (filtro !== 'todos' && grupo(i) !== filtro) return false;
     if (!t.length) return true;
     const alvo = norm(`${i.produto} ${i.plu || ''} ${i.lote || ''} ${i.albaran || ''}`);
@@ -420,13 +464,13 @@ function mostrar(nome) {
   if ((nome === 'importar' || nome === 'vendidos') && !eAdmin()) nome = 'lista';
   if (ecra === 'novo' && nome !== 'novo') pararLeitor();
   ecra = nome;
-  for (const e of ['lista', 'importar', 'utilizadores', 'vendidos', 'novo']) $(e).classList.toggle('hide', nome !== e);
+  for (const e of ['lista', 'importar', 'utilizadores', 'vendidos', 'novo', 'classificar']) $(e).classList.toggle('hide', nome !== e);
   $('mais').classList.toggle('hide', nome !== 'lista' || !eu);
   $('mais').classList.toggle('alto', eAdmin());
   $('back').classList.toggle('hide', nome === 'lista');
   $('users').classList.toggle('hide', !eu || nome === 'utilizadores');
   $('fab').classList.toggle('hide', !eAdmin());
-  $('title').textContent = { lista: T().appTitle, importar: T().importTitle, utilizadores: T().accountTitle, vendidos: T().soldTitle, novo: T().addTitle }[nome];
+  $('title').textContent = { lista: T().appTitle, importar: T().importTitle, utilizadores: T().accountTitle, vendidos: T().soldTitle, novo: T().addTitle, classificar: T().classTitle }[nome];
   redesenhar();
   if (nome === 'vendidos') carregarVendidos();
   if (nome === 'novo') iniciarNovo();
@@ -434,7 +478,7 @@ function mostrar(nome) {
   window.scrollTo(0, 0);
 }
 function redesenhar() {
-  ({ lista: desenhar, importar: desenharFontes, utilizadores: desenharUtilizadores, vendidos: desenharVendidos, novo: desenharNovo })[ecra]();
+  ({ lista: desenhar, importar: desenharFontes, utilizadores: desenharUtilizadores, vendidos: desenharVendidos, novo: desenharNovo, classificar: desenharClassificar })[ecra]();
 }
 
 $('back').onclick = () => mostrar('lista');
@@ -466,17 +510,19 @@ const CAM = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5A1.5 1.5
 
 function desenhar() {
   const t = T();
-  const conta = g => lotes.filter(i => grupo(i) === g).length;
+  desenharAbas();
+  const base = lotesDaAba();
+  const conta = g => base.filter(i => grupo(i) === g).length;
   $('tV').textContent = conta('vencidos');
   $('tH').textContent = conta('hoje');
   $('tS').textContent = conta('sem7');
-  $('tT').textContent = lotes.length;
+  $('tT').textContent = base.length;
   document.querySelectorAll('.tiles button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.f === filtro)));
 
   const itens = visiveis();
   if (!itens.length) {
     $('rows').innerHTML = `<div class="empty">${
-      !lotes.length ? t.vazio : busca.trim() ? esc(t.semResultado(busca.trim())) : esc(t.semFiltro)}</div>`;
+      !lotes.length ? t.vazio : !base.length ? esc(t.semFiltro) : busca.trim() ? esc(t.semResultado(busca.trim())) : esc(t.semFiltro)}</div>`;
     return;
   }
 
@@ -499,7 +545,10 @@ function desenhar() {
           it.albaran ? `${esc(t.alb)} ${realce(it.albaran)}` : it.incluido_por && esc(t.addedBy(it.incluido_por))
         ].filter(Boolean).join(' · ')}</div>
         ${n == null ? '' : `<div class="when">${esc(t.quando(n))}</div>`}
-        <button class="out">${esc(t.out)}</button>
+        <div class="acoesIt">
+          <button class="out">${esc(t.out)}</button>
+          ${it.plu ? botaoCategoria(it) : ''}
+        </div>
       </div>
       <div class="right">
         <div class="date">${it.caducidad ? esc(it.caducidad) : esc(t.noExp)}</div>
@@ -509,6 +558,10 @@ function desenhar() {
   }
   $('rows').innerHTML = html;
   $('rows').querySelectorAll('.it').forEach(el => {
+    el.querySelector('.cat')?.addEventListener('click', ev => {
+      const it = lotes.find(x => x.id === +el.dataset.id);
+      if (it) escolherCategoria(it, ev.currentTarget);
+    });
     el.querySelector('.out').onclick = async ev => {
       const it = lotes.find(x => x.id === +el.dataset.id);
       if (it && await confirmarBaixa(it, ev.currentTarget)) vender(it.id);
@@ -578,6 +631,169 @@ function confirmar({ titulo, texto, sim, produto, detalhe }, origem) {
   });
 }
 
+/* ───────────────────────── 8d. Categorias ──────────────────────────────── */
+/* A categoria é do produto (PLU), não do lote: classificar um muda todos os
+   lotes desse produto, e os albaranes seguintes já chegam separados. */
+
+const CORES = ['azul', 'ambar', 'verde', 'vermelho', 'roxo', 'cinza'];
+
+function desenharAbas() {
+  const t = T();
+  const n = id => lotes.filter(l => l.categoria_id === id).length;
+  const sem = lotes.filter(l => l.categoria_id == null).length;
+  if (aba === 'sem' && !sem) aba = 'todas';
+  const abas = [['todas', t.catAll, lotes.length, '']]
+    .concat(categorias.map(c => [String(c.id), c.nome, n(c.id), `c-${c.cor}`]))
+    .concat(sem ? [['sem', t.catNone, sem, 'sem']] : []);
+  $('cats').innerHTML = abas.map(([id, nome, k, cls]) =>
+    `<button role="tab" class="${cls}" data-aba="${id}" aria-selected="${String(aba) === id}">${
+      cls && cls !== 'sem' ? '<span class="ponto"></span>' : ''}${esc(nome)} <small>${k}</small></button>`).join('');
+  $('cats').querySelectorAll('button').forEach(b => b.onclick = () => {
+    aba = b.dataset.aba;
+    try { localStorage.setItem('validades-aba', aba); } catch (e) {}
+    desenhar();
+  });
+  // aviso para classificar o que falta (na aba Todas e na Sem categoria)
+  const falta = porClassificar().length;
+  const av = $('classAviso');
+  av.classList.toggle('hide', !falta || (aba !== 'todas' && aba !== 'sem'));
+  av.innerHTML = falta ? `<span>${esc(t.classBanner(falta))}</span><button>${esc(t.classBtn)}</button>` : '';
+  av.querySelector('button')?.addEventListener('click', () => mostrar('classificar'));
+}
+
+function botaoCategoria(it) {
+  const c = catDe(it.categoria_id);
+  return c ? `<button class="cat c-${c.cor}" aria-label="${esc(T().pickCat)}"><span class="ponto"></span>${esc(c.nome)}</button>`
+           : `<button class="cat sem">+ ${esc(T().catLabel)}</button>`;
+}
+
+/** Os produtos (um por PLU) dos lotes da lista que ainda não têm categoria. */
+function porClassificar() {
+  const vistos = new Map();
+  for (const l of lotes) if (l.plu && l.categoria_id == null && !vistos.has(l.plu)) vistos.set(l.plu, l);
+  return [...vistos.values()];
+}
+
+/** Grava a categoria de um ou vários PLU e atualiza a lista local. */
+async function classificar(plus, id) {
+  const r = plus.length === 1
+    ? await api(`api/produtos/${encodeURIComponent(plus[0])}/categoria`, { method: 'PUT',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ categoria_id: id }) })
+    : await api('api/categorias/classificar', { method: 'POST',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plus, categoria_id: id }) });
+  if (!r) return false;
+  const conj = new Set(plus);
+  lotes.forEach(l => { if (conj.has(l.plu)) l.categoria_id = id; });
+  return true;
+}
+
+/* janela para escolher a categoria de um produto (a partir do cartão) */
+function escolherCategoria(it, origem) {
+  const t = T();
+  $('catSheetNome').textContent = it.produto;
+  const opcs = categorias.map(c => [c.id, c.nome, `c-${c.cor}`]).concat([[null, t.catNone, '']]);
+  $('catOpcs').innerHTML = opcs.map(([id, nome, cls], i) =>
+    `<button class="opc ${cls}" data-i="${i}" aria-current="${it.categoria_id === id}">${
+      cls ? '<span class="ponto"></span>' : ''}${esc(nome)}</button>`).join('');
+  const fechar = () => { $('catSheet').classList.add('hide'); origem?.focus(); };
+  $('catOpcs').querySelectorAll('.opc').forEach(b => b.onclick = async () => {
+    const id = opcs[+b.dataset.i][0];
+    fechar();
+    if (id !== it.categoria_id && await classificar([it.plu], id)) desenhar();
+  });
+  $('catFechar').onclick = fechar;
+  $('catSheet').onclick = e => { if (e.target === $('catSheet')) fechar(); };
+  $('catSheet').classList.remove('hide');
+  $('catOpcs').querySelector('[aria-current=true]')?.focus();
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !$('catSheet').classList.contains('hide')) $('catFechar').click();
+});
+
+/* tela "Clasificar": um toque por produto */
+function desenharClassificar() {
+  const t = T(), falta = porClassificar();
+  $('clTopo').textContent = falta.length ? t.classLeft(falta.length) : '';
+  if (!falta.length) {
+    $('clLista').innerHTML = `<div class="empty">${esc(t.classDone)}</div>
+      <button class="btn full" id="clVoltar">${esc(t.backList)}</button>`;
+    $('clVoltar').onclick = () => mostrar('lista');
+    return;
+  }
+  const botoes = categorias.map(c => `<button class="c-${c.cor}" data-c="${c.id}"><span class="ponto"></span>${esc(c.nome)}</button>`).join('');
+  $('clLista').innerHTML = falta.map(l => {
+    const pv = pluVisivel(l.plu);
+    return `<div class="clp" data-plu="${esc(l.plu)}"><div class="cab">
+        ${l.foto ? `<span class="foto tem" style="background-image:url(${urlFoto(l.plu)})"></span>` : ''}
+        <div><b>${esc(l.produto)}</b><small>${pv ? esc(pv.join(' ')) : ''}</small></div></div>
+        <div class="opcs">${botoes}</div></div>`;
+  }).join('') + (falta.length > 1 && categorias.length ? `<div class="todos"><p>${esc(t.classAll(falta.length))}</p><div>${botoes}</div></div>` : '');
+  $('clLista').querySelectorAll('.clp').forEach(el => el.querySelectorAll('button').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    if (await classificar([el.dataset.plu], +b.dataset.c)) desenharClassificar(); else b.disabled = false;
+  }));
+  $('clLista').querySelector('.todos')?.querySelectorAll('button').forEach(b => b.onclick = async ev => {
+    const c = catDe(+b.dataset.c);
+    if (!await confirmar({ titulo: t.classAllConfirm(falta.length, c.nome), texto: '', sim: t.save,
+                           produto: c.nome, detalhe: t.catProducts(falta.length) }, ev.currentTarget)) return;
+    if (await classificar(falta.map(l => l.plu), c.id)) desenharClassificar();
+  });
+}
+
+/* gestão (administrador), dentro da Conta */
+const opcoesCor = sel => CORES.map(c => `<option value="${c}"${c === sel ? ' selected' : ''}>● ${esc(T().cores[c])}</option>`).join('');
+
+function desenharCategoriasAdmin() {
+  const t = T();
+  $('ncCor').innerHTML = opcoesCor(CORES.find(c => !categorias.some(x => x.cor === c)) || 'cinza');
+  $('listaCats').innerHTML = categorias.map(c => {
+    const k = new Set(lotes.filter(l => l.categoria_id === c.id).map(l => l.plu)).size;
+    return `<div class="catRow c-${c.cor}" data-id="${c.id}">
+      <span class="ponto"></span>
+      <input value="${esc(c.nome)}" maxlength="40" aria-label="${esc(t.catLabel)}">
+      <select class="corSel">${opcoesCor(c.cor)}</select>
+      <button class="sv">${esc(t.save)}</button>
+      <button class="del">${esc(t.del)}</button>
+      <small>${esc(t.catProducts(k))}</small></div>`;
+  }).join('');
+  $('listaCats').querySelectorAll('.catRow').forEach(el => {
+    const c = catDe(+el.dataset.id);
+    el.querySelector('.corSel').onchange = e => { el.className = `catRow c-${e.target.value}`; };
+    el.querySelector('.sv').onclick = async () => {
+      const r = await pedidoUser(`api/categorias/${c.id}`,
+        json('PATCH', { nome: el.querySelector('input').value, cor: el.querySelector('.corSel').value }));
+      if (r.erro) return msgUser(t.catErr[r.erro] || t.uErr.outro, false, 'catMsg');
+      msgUser(t.catSaved, true, 'catMsg');
+      await recarregarCategorias();
+    };
+    el.querySelector('.del').onclick = async ev => {
+      const prods = new Set(lotes.filter(l => l.categoria_id === c.id).map(l => l.plu)).size;
+      if (!await confirmar({ titulo: t.catDelTitle(c.nome), texto: t.catDelText(prods), sim: t.del,
+                             produto: c.nome, detalhe: t.catProducts(prods) }, ev.currentTarget)) return;
+      const r = await pedidoUser(`api/categorias/${c.id}`, { method: 'DELETE' });
+      if (r.erro) return msgUser(t.uErr.outro, false, 'catMsg');
+      lotes.forEach(l => { if (l.categoria_id === c.id) l.categoria_id = null; });
+      if (String(aba) === String(c.id)) aba = 'todas';
+      msgUser('', true, 'catMsg');
+      await recarregarCategorias();
+    };
+  });
+}
+async function recarregarCategorias() {
+  const c = await api('api/categorias');
+  if (c) categorias = c.categorias;
+  if (ecra === 'utilizadores') desenharCategoriasAdmin();
+}
+$('formCat').onsubmit = async e => {
+  e.preventDefault();
+  const t = T(), nome = $('ncNome').value.trim();
+  const r = await pedidoUser('api/categorias', json('POST', { nome, cor: $('ncCor').value }));
+  if (r.erro) return msgUser(t.catErr[r.erro] || t.uErr.outro, false, 'catMsg');
+  $('ncNome').value = '';
+  msgUser(t.catCreated(r.categoria.nome), true, 'catMsg');
+  await recarregarCategorias();
+};
+
 /* ───────────────────────── 8c. Adicionar produto (botão +) ────────────── */
 /* Três passos: código de barras -> produto -> validade. O código é opcional.
    Os relatórios não trazem EAN: a primeira leitura de um código pede o
@@ -629,7 +845,12 @@ function desenharNovo() {
   $('prodEscolhido').classList.toggle('hide', !p);
   $('procura').classList.toggle('hide', !!p);
   $('passoDados').classList.toggle('hide', !p);
+  $('novoCat').innerHTML = categorias.map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('') +
+    `<option value="">${esc(t.catNone)}</option>`;
   if (p) {
+    // pré-escolhe a categoria que o produto já tem, só quando o produto muda
+    if (novo.catPara !== p) { novo.catPara = p; novo.cat = p.categoria_id ?? ''; }
+    $('novoCat').value = String(novo.cat ?? '');
     const pv = p.novo ? null : pluVisivel(p.plu);
     const sub = p.novo ? t.newBadge + (novo.ean ? ` · EAN ${novo.ean}` : '') : (pv ? pv.join(' ') : '');
     // a foto escolhida agora (ainda por enviar) tem prioridade sobre a que o produto já tem
@@ -841,6 +1062,7 @@ $('nomeNovo').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $(
 
 /* ── validade e gravar ── */
 
+$('novoCat').onchange = () => { novo.cat = $('novoCat').value; };
 $('semCad').onchange = () => { $('novoCad').disabled = $('semCad').checked; if ($('semCad').checked) $('novoCad').value = ''; };
 
 $('passoDados').onsubmit = async e => {
@@ -852,6 +1074,7 @@ $('passoDados').onsubmit = async e => {
   const corpo = {
     ean: novo.ean, caducidad: iso ? iso.split('-').reverse().join('/') : null,
     lote: $('novoLote').value, cajas: $('novoCx').value, unidades: $('novoUn').value,
+    categoria_id: $('novoCat').value ? +$('novoCat').value : null,
     ...(p.novo ? { nome: p.nome } : { plu: p.plu })
   };
   let r = await pedidoUser('api/lotes/manual', json('POST', corpo));
@@ -1000,6 +1223,12 @@ async function importar(ficheiros) {
     res.innerHTML = `<h3>${esc(t.resTitle)}</h3>` + linhas.map(l => `<div>${l}</div>`).join('');
     res.classList.remove('hide');
     await carregarTudo();
+    // o que acabou de chegar e ainda não tem categoria: classificar já
+    const n = porClassificar().length;
+    if (n) {
+      res.insertAdjacentHTML('beforeend', `<button class="btn full" id="irClassificar" style="margin-top:10px">${esc(t.classImport(n))}</button>`);
+      $('irClassificar').onclick = () => mostrar('classificar');
+    }
   } finally {
     $('pick').disabled = false; $('pick').textContent = t.pickBtn; $('file').value = '';
   }
@@ -1099,6 +1328,7 @@ function desenharUtilizadores() {
   pintarPerfil();
   $('soAdmin').classList.toggle('hide', !eAdmin());
   if (!eAdmin()) return;
+  desenharCategoriasAdmin();
   $('listaUsers').innerHTML = utilizadores.map(u => `<div class="usr" data-id="${u.id}">
       <span class="av" aria-hidden="true"></span>
       <b>${esc(u.nome)} ${u.id === eu?.id ? `<small>${esc(t.you)}</small>` : ''}</b>

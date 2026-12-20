@@ -5,7 +5,7 @@ const express = require('express');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { q, importar, incluirManual, apagarRelatorio, apagarCategoria, FOTOS, AVATARES } = require('./db');
+const { db, q, importar, incluirManual, apagarRelatorio, apagarCategoria, FOTOS, AVATARES } = require('./db');
 
 const PORTA = +(process.env.PORT || 3000);
 const SENHA = process.env.SENHA || '';
@@ -338,6 +338,15 @@ app.patch('/api/categorias/:id', soAdmin, express.json({ limit: '1kb' }), (req, 
 app.delete('/api/categorias/:id', soAdmin, (req, res) => {
   if (!q.umaCategoria.get(+req.params.id)) return res.status(404).json({ erro: 'nao_encontrado' });
   res.json({ ok: true, produtos_soltos: apagarCategoria(+req.params.id) });
+});
+
+// vários de uma vez ("pôr todos os que faltam em Seco"), numa só transação
+const classificarVarios = db.transaction((plus, id) => plus.reduce((n, p) => n + q.classificar.run(id, p).changes, 0));
+app.post('/api/categorias/classificar', autenticado, express.json({ limit: '64kb' }), (req, res) => {
+  const plus = Array.isArray(req.body?.plus) ? req.body.plus.map(pluSeguro).filter(Boolean).slice(0, 2000) : [];
+  const id = req.body?.categoria_id;
+  if (id !== null && !q.umaCategoria.get(+id)) return res.status(400).json({ erro: 'categoria_desconhecida' });
+  res.json({ ok: true, classificados: classificarVarios(plus, id === null ? null : +id) });
 });
 
 app.put('/api/produtos/:plu/categoria', autenticado, express.json({ limit: '1kb' }), (req, res) => {

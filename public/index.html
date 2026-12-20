@@ -113,13 +113,14 @@ button{cursor:pointer;border:0;background:none}
 .it .out{margin-top:7px;border:1px solid var(--line);background:var(--bg);border-radius:9px;padding:7px 11px;font-size:13px;font-weight:600}
 mark{background:#fde68a;color:#3b2a00;border-radius:3px;padding:0 1px}
 @media(prefers-color-scheme:dark){mark{background:#854d0e;color:#fff7e0}}
-#fab{position:sticky;bottom:0;margin:0 -14px;padding:14px;background:linear-gradient(transparent,var(--bg) 30%);display:flex;gap:9px}
+#fab{position:fixed;z-index:15;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:720px;padding:14px 14px calc(var(--sab) + 14px);background:linear-gradient(transparent,var(--bg) 30%);display:flex;gap:9px}
 #fab .btn{flex:1;text-align:center}
 #toast{position:sticky;bottom:78px;z-index:25;margin:0 0 -46px;display:flex;align-items:center;gap:12px;background:var(--ink);color:var(--bg);border-radius:12px;padding:12px 14px;font-size:14px}
 #toast button{color:var(--bg);font-weight:700;text-decoration:underline;margin-left:auto}
 </style>
 <main id="lista" class="wrap hide">
   <div id="aviso" class="hide"><span id="avisoMsg"></span><button id="retentar" data-i18n="retry"></button></div>
+  <div id="cats" class="cats" role="tablist"></div>
   <div class="tiles">
     <button class="v" data-f="vencidos"><b id="tV">0</b><small data-i18n="gVenc"></small></button>
     <button class="h" data-f="hoje"><b id="tH">0</b><small data-i18n="gHoje"></small></button>
@@ -131,6 +132,7 @@ mark{background:#fde68a;color:#3b2a00;border-radius:3px;padding:0 1px}
     <input type="search" id="q" data-i18n-ph="searchPh" autocomplete="off" spellcheck="false" enterkeyhint="search" data-i18n-aria="searchAria">
     <button id="qx" class="hide" data-i18n-aria="clearAria">✕</button>
   </div>
+  <div id="classAviso" class="hide"></div>
   <div id="rows"></div>
   <div id="toast" class="hide"><span id="toastMsg"></span><button id="undo" data-i18n="undo"></button></div>
   <div id="fab"><button class="btn sec" id="verVendidos" data-i18n="soldBtn"></button><button class="btn" id="imp" data-i18n="importBtn"></button></div>
@@ -212,6 +214,14 @@ h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--
   </form>
   <div id="userMsg" class="umsg"></div>
   <div id="listaUsers"></div>
+  <h2 class="sec" data-i18n="catsTitle"></h2>
+  <div id="listaCats"></div>
+  <form id="formCat" class="cartao" style="margin-top:10px">
+    <strong data-i18n="newCat"></strong>
+    <div class="linhaCat"><select id="ncCor" class="corSel"></select><input id="ncNome" maxlength="40" autocomplete="off" data-i18n-ph="catNamePh"></div>
+    <button class="btn full" type="submit" data-i18n="createCatBtn"></button>
+  </form>
+  <div id="catMsg" class="umsg"></div>
   </div>
 </main>
 
@@ -340,6 +350,7 @@ h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--
     <strong data-i18n="addDataTitle"></strong>
     <label><span data-i18n="expLabel"></span><input type="date" id="novoCad"></label>
     <label class="chk"><input type="checkbox" id="semCad"><span data-i18n="noExp"></span></label>
+    <label><span data-i18n="catLabel"></span><select id="novoCat"></select></label>
     <label><span data-i18n="lotLabel"></span><input id="novoLote" autocomplete="off" maxlength="64"></label>
     <div class="dois">
       <label><span data-i18n="boxLabel"></span><input id="novoCx" inputmode="decimal" maxlength="10"></label>
@@ -349,6 +360,61 @@ h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--
   </form>
   <div id="novoMsg" class="umsg"></div>
 </main>
+<style>
+.c-azul{--c:#2563eb}.c-ambar{--c:#d97706}.c-verde{--c:#16a34a}.c-vermelho{--c:#dc2626}.c-roxo{--c:#7c3aed}.c-cinza{--c:#64748b}
+@media(prefers-color-scheme:dark){.c-azul{--c:#60a5fa}.c-ambar{--c:#fbbf24}.c-verde{--c:#4ade80}.c-vermelho{--c:#f87171}.c-roxo{--c:#a78bfa}.c-cinza{--c:#94a3b8}}
+.ponto{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c,var(--mut));flex:0 0 auto}
+.cats{display:flex;gap:7px;overflow-x:auto;margin:0 -14px 12px;padding:0 14px 2px;scrollbar-width:none}
+.cats::-webkit-scrollbar{display:none}
+.cats button{flex:0 0 auto;display:flex;align-items:center;gap:7px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:14px;font-weight:600;white-space:nowrap}
+.cats button small{color:var(--mut);font-weight:600;font-variant-numeric:tabular-nums}
+.cats button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.cats button[aria-selected=true] small{color:inherit;opacity:.75}
+.cats .sem{border-style:dashed}
+#classAviso{display:flex;align-items:center;gap:10px;background:var(--warn-bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:14px}
+#classAviso.hide{display:none}
+#classAviso button{margin-left:auto;font-weight:700;color:var(--warn);text-decoration:underline;white-space:nowrap}
+.it .acoesIt{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-top:7px}
+.it .acoesIt .out{margin-top:0;padding:6px 10px}
+.it .cat{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:5px 9px;font-size:12px;font-weight:600;color:var(--ink);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.it .cat .ponto{width:8px;height:8px}
+.it .cat.sem{border-style:dashed;color:var(--mut)}
+#catSheet{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}
+#catSheet .box{width:100%;max-width:480px;background:var(--card);border-radius:18px 18px 0 0;padding:16px 16px calc(var(--sab) + 16px);display:grid;gap:8px}
+#catSheet h3{margin:0 0 4px;font-size:15px;font-weight:650;text-align:center}
+#catSheet .opc{display:flex;align-items:center;gap:10px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:13px 14px;font-size:15px;font-weight:600;text-align:left}
+#catSheet .opc[aria-current=true]{border-color:var(--c,var(--brand));border-width:2px;padding:12px 13px}
+@media(min-width:600px){#catSheet{align-items:center}#catSheet .box{border-radius:18px}}
+#classificar .topo{color:var(--mut);font-size:14px;margin:0 0 12px}
+.clp{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 12px;margin-bottom:8px}
+.clp .cab{display:flex;gap:10px;align-items:center}
+.clp .foto{width:44px;height:44px}
+.clp b{display:block;font-size:15px;line-height:1.3}
+.clp small{color:var(--mut);font-size:12.5px}
+.clp .opcs{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}
+.clp .opcs button,.todos button{display:inline-flex;align-items:center;gap:7px;border:1.5px solid var(--c,var(--line));background:var(--bg);border-radius:10px;padding:9px 13px;font-size:14px;font-weight:650}
+.todos{background:var(--card);border:1px dashed var(--line);border-radius:12px;padding:12px;margin-top:14px}
+.todos p{margin:0 0 9px;font-size:13.5px;color:var(--mut)}
+.todos div{display:flex;gap:7px;flex-wrap:wrap}
+.catRow{display:flex;align-items:center;flex-wrap:wrap;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 11px;margin-bottom:7px}
+.catRow input{flex:1 1 70%;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-size:15px}
+.catRow small{margin-left:auto}
+.catRow button{font-size:13px;font-weight:600;padding:7px 9px;border-radius:8px;border:1px solid var(--line);background:var(--bg)}
+.catRow .del{color:var(--bad)}
+.catRow small{color:var(--mut);font-size:12px;white-space:nowrap}
+.corSel{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 6px;font-size:14px}
+.linhaCat{display:flex;gap:8px}.linhaCat input{flex:1;min-width:0}
+.cartao .corSel,.catRow .corSel{width:auto;flex:0 0 auto}
+</style>
+<div id="catSheet" class="hide" role="dialog" aria-modal="true" aria-labelledby="catSheetNome">
+  <div class="box"><h3 id="catSheetNome"></h3><div id="catOpcs" style="display:grid;gap:8px"></div>
+    <button class="btn sec full" id="catFechar" data-i18n="cancel"></button></div>
+</div>
+<main id="classificar" class="wrap hide">
+  <p class="topo" id="clTopo"></p>
+  <div id="clLista"></div>
+</main>
+
 <input type="file" id="codigoFoto" accept="image/*" capture="environment" hidden>
 <input type="file" id="novoFotoCam" accept="image/*" capture="environment" hidden>
 <input type="file" id="novoFotoGal" accept="image/*" hidden>
