@@ -220,6 +220,29 @@ h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--
   <div id="listaVend"></div>
 </main>
 
+<style>
+#confirma{position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px}
+#confirma .box{width:100%;max-width:380px;background:var(--card);border-radius:16px;padding:20px;box-shadow:0 12px 40px rgba(0,0,0,.3)}
+#confirma h3{margin:0 0 6px;font-size:17px;font-weight:680}
+#confirma p{margin:0 0 14px;color:var(--mut);font-size:14px;line-height:1.5}
+#confirma .item{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:16px}
+#confirma .item b{display:block;font-size:15px;line-height:1.3}
+#confirma .item small{color:var(--mut);font-size:12.5px}
+#confirma .acoes{display:flex;gap:9px}
+#confirma .acoes .btn{flex:1;text-align:center;padding:12px 10px;font-size:15px}
+</style>
+<div id="confirma" class="hide" role="alertdialog" aria-modal="true" aria-labelledby="cfTitulo" aria-describedby="cfTexto">
+  <div class="box">
+    <h3 id="cfTitulo"></h3>
+    <p id="cfTexto"></p>
+    <div class="item"><b id="cfProduto"></b><small id="cfDetalhe"></small></div>
+    <div class="acoes">
+      <button class="btn sec" id="cfNao" data-i18n="cancel"></button>
+      <button class="btn" id="cfSim" data-i18n="sellYes"></button>
+    </div>
+  </div>
+</div>
+
 <input type="file" id="camara" accept="image/*" capture="environment" hidden>
 <input type="file" id="galeria" accept="image/*" hidden>
 

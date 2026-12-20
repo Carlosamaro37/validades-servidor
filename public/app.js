@@ -180,7 +180,10 @@ const I18N = {
     photoBy: (n, d) => `Foto de ${n} · ${d}`,
     soldBtn: 'Vendidos', soldTitle: 'Vendidos', soldNote: 'Los últimos 300 marcados como vendidos.',
     soldEmpty: 'Todavía no se ha marcado nada como vendido.', soldBy: (n, d) => `Vendido por ${n} · ${d}`,
-    soldWhen: d => `Vendido · ${d}`, restore: 'Deshacer' },
+    soldWhen: d => `Vendido · ${d}`, restore: 'Deshacer',
+    sellTitle: '¿Dar de baja este producto?',
+    sellText: 'Se marcará como vendido y saldrá de la lista de caducidades. Podrás deshacerlo durante unos segundos.',
+    sellYes: 'Dar de baja' },
   pt: { locale: 'pt-BR', appTitle: 'Controlo de Validades', backAria: 'Voltar', langAria: 'Idioma',
     loginTitle: 'Controlo de Validades', loginHint: 'Introduza o seu utilizador e palavra-passe.',
     userPh: 'Utilizador', loginPh: 'Palavra-passe', loginBtn: 'Entrar', loginErr: 'Utilizador ou palavra-passe errados.',
@@ -230,7 +233,10 @@ const I18N = {
     photoBy: (n, d) => `Foto de ${n} · ${d}`,
     soldBtn: 'Vendidos', soldTitle: 'Vendidos', soldNote: 'Os últimos 300 marcados como vendidos.',
     soldEmpty: 'Ainda não foi marcado nada como vendido.', soldBy: (n, d) => `Vendido por ${n} · ${d}`,
-    soldWhen: d => `Vendido · ${d}`, restore: 'Desfazer' }
+    soldWhen: d => `Vendido · ${d}`, restore: 'Desfazer',
+    sellTitle: 'Dar baixa neste produto?',
+    sellText: 'Ele será marcado como vendido e sairá da lista de validades. Você poderá desfazer durante alguns segundos.',
+    sellYes: 'Dar baixa' }
 };
 
 const CHAVE_IDIOMA = 'validades-idioma';
@@ -434,7 +440,10 @@ function desenhar() {
   }
   $('rows').innerHTML = html;
   $('rows').querySelectorAll('.it').forEach(el => {
-    el.querySelector('.out').onclick = () => vender(+el.dataset.id);
+    el.querySelector('.out').onclick = async ev => {
+      const it = lotes.find(x => x.id === +el.dataset.id);
+      if (it && await confirmarBaixa(it, ev.currentTarget)) vender(it.id);
+    };
     el.querySelector('.foto')?.addEventListener('click', ev => {
       pluFoto = ev.currentTarget.dataset.plu;
       const it = lotes.find(x => x.id === +el.dataset.id);
@@ -466,6 +475,32 @@ $('undo').onclick = async () => {
   $('toast').classList.add('hide');
   if (await api(`api/lotes/${it.id}/repor`, { method: 'POST' })) { lotes.splice(i, 0, it); desenhar(); }
 };
+
+/** Janela de confirmação antes de dar baixa. Resolve true/false. */
+function confirmarBaixa(it, origem) {
+  const t = T();
+  $('cfTitulo').textContent = t.sellTitle;
+  $('cfTexto').textContent = t.sellText;
+  $('cfProduto').textContent = it.produto;
+  $('cfDetalhe').textContent = [it.plu && 'PLU ' + it.plu, it.lote && `${t.lot} ${it.lote}`,
+    it.caducidad || t.noExp].filter(Boolean).join(' · ');
+  $('confirma').classList.remove('hide');
+  $('cfSim').focus();
+  return new Promise(resolve => {
+    const fim = sim => {
+      $('confirma').classList.add('hide');
+      $('cfSim').onclick = $('cfNao').onclick = $('confirma').onclick = null;
+      document.removeEventListener('keydown', tecla);
+      origem?.focus();
+      resolve(sim);
+    };
+    const tecla = e => { if (e.key === 'Escape') fim(false); };
+    $('cfSim').onclick = () => fim(true);
+    $('cfNao').onclick = () => fim(false);
+    $('confirma').onclick = e => { if (e.target === $('confirma')) fim(false); };
+    document.addEventListener('keydown', tecla);
+  });
+}
 
 /* ───────────────────────── 8b. Vendidos ───────────────────────────────── */
 /* Os últimos 300, com quem os marcou. Desfazer daqui serve para enganos

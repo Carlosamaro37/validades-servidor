@@ -1,6 +1,6 @@
 /* Service worker — guarda a interface para abrir depressa.
    Os pedidos à API nunca são servidos da cache: os dados vêm sempre do servidor. */
-const CACHE = 'validades-srv-v8';
+const CACHE = 'validades-srv-v9';
 const SHELL = ['./', 'index.html', 'app.js', 'manifest.webmanifest',
   'icon-192.png', 'icon-512.png', 'vendor/pdf.min.js', 'vendor/pdf.worker.min.js'];
 
