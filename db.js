@@ -254,7 +254,7 @@ const q = {
     com codigo 'albaran_repetido' e o registo que já lá está. A verificação
     fica dentro da transação para que dois envios ao mesmo tempo não passem
     os dois. */
-const importar = db.transaction((cab, itens, ficheiro, por) => {
+const importar = db.transaction((cab, itens, ficheiro, por, excluidos = []) => {
   const existente = q.umRelatorio.get(cab.albaran);
   if (existente) throw Object.assign(new Error('albaran_repetido'), { codigo: 'albaran_repetido', existente });
   const agora = new Date().toISOString();
@@ -281,10 +281,17 @@ const importar = db.transaction((cab, itens, ficheiro, por) => {
     registo.lote_id = q.existeLote.get(linha.chave).id;
     q.linha.run(registo);
   }
+  // retirados na revisão antes de importar (por exemplo, carne que se vende logo):
+  // ficam no histórico do albarán, sem item na lista e sem cobrir nada (lote_id 0)
+  for (const it of excluidos)
+    q.linha.run({ albaran: cab.albaran || null, plu: it.plu || null, produto: it.produto, lote: it.lote || null,
+                  caducidad: it.caducidad || null, cajas: it.cajas == null ? null : String(it.cajas),
+                  unidades: it.unidades == null ? null : String(it.unidades),
+                  estado: it.estado === 'incidencia' ? 'incidencia' : 'ok', lote_id: 0 });
   q.relatorio.run({ albaran: cab.albaran || null, proveedor: cab.proveedor || null,
                     fecha: cab.fecha || null, ficheiro: ficheiro || null, importado_em: agora,
                     importado_por: por || null });
-  return { novos, atualizados, ignorados };
+  return { novos, atualizados, ignorados, retirados: excluidos.length };
 });
 
 /** Um lote incluído à mão (botão +). d.plu já tem de existir em produtos. */

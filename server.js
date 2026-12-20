@@ -472,17 +472,18 @@ app.post('/api/lotes/:id/repor', autenticado, (req, res) => {
    chega aqui são as linhas já em JSON. */
 
 app.post('/api/importar', soAdmin, express.json({ limit: '4mb' }), (req, res) => {
-  const { albaran, proveedor, fecha, ficheiro, itens } = req.body || {};
-  if (!Array.isArray(itens) || !itens.length)
-    return res.status(400).json({ erro: 'sem_itens' });
-  const limpos = itens.filter(i => i && typeof i.produto === 'string' && i.produto.trim())
+  const { albaran, proveedor, fecha, ficheiro, itens, excluidos } = req.body || {};
+  const limpar = l => (Array.isArray(l) ? l : []).filter(i => i && typeof i.produto === 'string' && i.produto.trim())
     .slice(0, 2000)
     .map(i => ({ plu: i.plu ? String(i.plu).slice(0, 32) : null,
                  produto: String(i.produto).slice(0, 300),
                  lote: i.lote ? String(i.lote).slice(0, 64) : null,
                  caducidad: /^\d{2}\/\d{2}\/\d{4}$/.test(i.caducidad || '') ? i.caducidad : null,
                  cajas: i.cajas, unidades: i.unidades, estado: i.estado }));
-  if (!limpos.length) return res.status(400).json({ erro: 'sem_itens' });
+  // itens = o que entra na lista; excluidos = o que se retirou na revisão (só histórico).
+  // Pode retirar-se tudo: o albarán fica registado na mesma.
+  const limpos = limpar(itens), fora = limpar(excluidos);
+  if (!limpos.length && !fora.length) return res.status(400).json({ erro: 'sem_itens' });
   // o albarán é o que identifica o relatório: sem ele não há como evitar repetidos
   const alb = String(albaran ?? '').trim().slice(0, 32);
   if (!alb) return res.status(400).json({ erro: 'sem_albaran' });
@@ -491,7 +492,7 @@ app.post('/api/importar', soAdmin, express.json({ limit: '4mb' }), (req, res) =>
     r = importar({ albaran: alb,
                    proveedor: proveedor ? String(proveedor).slice(0, 120) : null,
                    fecha: fecha ? String(fecha).slice(0, 10) : null },
-                 limpos, ficheiro ? String(ficheiro).slice(0, 200) : null, req.utilizador.nome);
+                 limpos, ficheiro ? String(ficheiro).slice(0, 200) : null, req.utilizador.nome, fora);
   } catch (e) {
     if (e.codigo !== 'albaran_repetido') throw e;
     return res.status(409).json({ erro: 'albaran_repetido', albaran: alb,

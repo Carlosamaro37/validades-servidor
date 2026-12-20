@@ -61,6 +61,15 @@ Para que se juntem ao que vier nos albaranes:
 - depois, qualquer utilizador abre o produto em **Productos** e vincula-o ao PLU:
   a foto, os EAN, a categoria e os lotes passam para esse PLU.
 
+## Rever o albarán antes de importar
+
+Ao abrir o PDF, nada é gravado logo: o app mostra todos os produtos do
+albarán para rever. Cada linha tem **Quitar** (e **Incluir** para voltar
+atrás), há uma pesquisa dentro do albarán e os que já estão na lista com a
+mesma validade aparecem marcados. Só **Incluir en la lista** grava. O que se
+tira (por exemplo, carne que se vende logo) não entra na lista nem na base de
+produtos, mas fica no histórico do albarán.
+
 ## Sem repetidos na lista
 
 O mesmo produto (mesmo PLU, ou EAN do mesmo produto) com a **mesma validade**
@@ -246,7 +255,7 @@ Tudo abaixo de `/api/` pede sessão, menos `login` e `sessao`.
 | GET | `/api/lotes?vendidos=1` | os últimos 300 vendidos, com `vendido_por` (tela **Vendidos**, **admin**) |
 | POST | `/api/lotes/:id/vendido` | marca como vendido |
 | POST | `/api/lotes/:id/repor` | desfaz |
-| POST | `/api/importar` | `{albaran, proveedor, fecha, itens[]}` (**admin**). O albarán é obrigatório; se já existe devolve `409 albaran_repetido` e não grava nada. Devolve `{novos, atualizados, ignorados}` |
+| POST | `/api/importar` | `{albaran, proveedor, fecha, itens[], excluidos[]?}` (**admin**). `excluidos` são os retirados na revisão: ficam só no histórico do albarán. O albarán é obrigatório; se já existe devolve `409 albaran_repetido` e não grava nada. Devolve `{novos, atualizados, ignorados, retirados}` |
 | GET | `/api/relatorios` | relatórios importados, com contagens |
 | DELETE | `/api/relatorios/:albaran` | apaga o relatório; os lotes que também vieram noutro albarán passam para esse, os outros são apagados. Devolve `{apagados, passados}` (**admin**) |
 | GET | `/api/utilizadores` | lista os utilizadores (**admin**) |

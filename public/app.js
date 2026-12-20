@@ -178,6 +178,10 @@ const I18N = {
     alb: 'Albarán', lot: 'Lote', fotoAria: p => `Foto de ${p}`,
     resTitle: 'Resultado de la importación', resNew: n => `${n} productos nuevos`, resUpd: n => `${n} actualizados`,
     resAlb: a => `Albarán ${a}`,
+    pvTitle: 'Revisa antes de incluir', pvHint: 'Quita lo que no necesitas controlar (por ejemplo, carne que se vende enseguida). Lo quitado no entra en la lista, pero queda en el historial del albarán.',
+    pvSearch: 'Buscar en el albarán', pvOut: 'Quitar', pvIn: 'Incluir', pvAlready: 'Ya en la lista',
+    pvCount: (n, m) => `${n} de ${m} se incluirán`, pvGo: n => `Incluir en la lista (${n})`, pvNone: 'Nada que coincida.',
+    resOut: n => n === 1 ? '1 quitado en la revisión' : `${n} quitados en la revisión`,
     errLines: 'No se ha reconocido ningún producto en este archivo. ¿Es un informe de la app de revisión?',
     errRead: 'No se ha podido leer el archivo.', errNet: 'No se ha podido guardar en el servidor.',
     errDup: a => `Informe no anexado: el albarán ${a} está duplicado.`,
@@ -304,6 +308,10 @@ const I18N = {
     alb: 'Albarán', lot: 'Lote', fotoAria: p => `Foto de ${p}`,
     resTitle: 'Resultado da importação', resNew: n => `${n} produtos novos`, resUpd: n => `${n} atualizados`,
     resAlb: a => `Albarán ${a}`,
+    pvTitle: 'Revise antes de incluir', pvHint: 'Tire o que não precisa controlar (por exemplo, carne que vende logo). O que tirar não entra na lista, mas fica no histórico do albarán.',
+    pvSearch: 'Buscar no albarán', pvOut: 'Tirar', pvIn: 'Incluir', pvAlready: 'Já na lista',
+    pvCount: (n, m) => `${n} de ${m} serão incluídos`, pvGo: n => `Incluir na lista (${n})`, pvNone: 'Nada encontrado.',
+    resOut: n => n === 1 ? '1 tirado na revisão' : `${n} tirados na revisão`,
     errLines: 'Nenhum produto foi reconhecido neste ficheiro. É um relatório da app de conferência?',
     errRead: 'Não foi possível ler o ficheiro.', errNet: 'Não foi possível guardar no servidor.',
     errDup: a => `Relatório não anexado: o albarán ${a} está duplicado.`,
@@ -1570,33 +1578,110 @@ $('camara').onchange = $('galeria').onchange = async e => {
 
 /* ───────────────────────── 10. Importar ────────────────────────────────── */
 
+/* Importar em dois passos: ler os ficheiros e mostrar tudo para rever
+   (tirar o que não precisa de controlo, como carne que se vende logo), e
+   só depois gravar. O que se tira fica no histórico do albarán. */
+let previa = null;          // [{ nome, lido, fora: Set de índices }] à espera de confirmação
+let pvBusca = '';
+
 async function importar(ficheiros) {
   const t = T(), err = $('err'), res = $('res');
-  err.classList.add('hide'); res.classList.add('hide');
+  err.classList.add('hide'); res.classList.add('hide'); fecharPrevia();
   $('pick').disabled = true; $('pick').textContent = t.reading;
-  const linhas = [];
+  const erros = [], lidos = [];
   try {
     for (const f of ficheiros) {
       let lido;
       try {
         lido = /\.json$/i.test(f.name) ? lerJSON(await f.text()) : await lerRelatorio(f);
       } catch (e) {
-        linhas.push(`<span class="bad">${esc(f.name)}: ${esc(e.message === 'SEM_LINHAS' ? t.errLines : t.errRead)}</span>`);
+        erros.push(`<span class="bad">${esc(f.name)}: ${esc(e.message === 'SEM_LINHAS' ? t.errLines : t.errRead)}</span>`);
         continue;
       }
-      $('pick').textContent = t.sending;
+      if (!lido.albaran) { erros.push(`<span class="bad">${esc(f.name)}: ${esc(t.errNoAlb)}</span>`); continue; }
+      // já importado: avisa logo, sem passar pela revisão (o servidor volta a verificar)
+      if (relatorios.some(r => r.albaran === lido.albaran) || lidos.some(x => x.lido.albaran === lido.albaran)) {
+        erros.push(`<span class="bad">${esc(t.errDup(lido.albaran))}</span>`);
+        continue;
+      }
+      lidos.push({ nome: f.name, lido, fora: new Set() });
+    }
+  } finally {
+    $('pick').disabled = false; $('pick').textContent = t.pickBtn; $('file').value = '';
+  }
+  if (erros.length) { res.innerHTML = `<h3>${esc(t.resTitle)}</h3>` + erros.map(l => `<div>${l}</div>`).join(''); res.classList.remove('hide'); }
+  if (!lidos.length) return;
+  previa = lidos; pvBusca = '';
+  desenharPrevia();
+  $('previa').scrollIntoView({ block: 'start' });
+}
+
+function fecharPrevia() { previa = null; $('previa').classList.add('hide'); $('previa').innerHTML = ''; $('drop').classList.remove('hide'); }
+
+function desenharPrevia() {
+  const t = T(), el = $('previa');
+  const naLista = new Set(lotes.map(l => `${l.plu}|${l.caducidad || ''}`));
+  const ficam = previa.reduce((s, p) => s + p.lido.itens.length - p.fora.size, 0);
+  const b = norm(pvBusca).trim();
+  const blocos = previa.map((p, k) => {
+    const rows = p.lido.itens.map((it, i) => ({ it, i }))
+      .filter(({ it }) => !b || norm(`${it.produto} ${it.plu || ''} ${it.lote || ''}`).includes(b))
+      .map(({ it, i }) => {
+        const fora = p.fora.has(i), ja = it.plu && naLista.has(`${it.plu}|${it.caducidad || ''}`);
+        const meta = [it.plu && `PLU ${it.plu}`, it.lote && `${t.lot} ${it.lote}`, it.caducidad || t.noExp,
+                      t.qty(it.cajas, it.unidades)].filter(Boolean).map(esc).join(' · ');
+        return `<div class="pvRow${fora ? ' fora' : ''}" data-k="${k}" data-i="${i}">
+          <div class="mid"><b>${esc(it.produto)}</b><small>${meta}</small>${ja ? `<span class="tag">${esc(t.pvAlready)}</span>` : ''}</div>
+          <button type="button">${esc(fora ? t.pvIn : t.pvOut)}</button></div>`;
+      }).join('');
+    return `<section class="pvAlb"><div class="pvCab"><b>${esc(t.alb)} ${esc(p.lido.albaran)}</b>
+        <small>${[p.lido.proveedor, p.lido.fecha, t.pvCount(p.lido.itens.length - p.fora.size, p.lido.itens.length)].filter(Boolean).map(esc).join(' · ')}</small></div>
+      ${rows || `<div class="pvRow"><small>${esc(t.pvNone)}</small></div>`}</section>`;
+  }).join('');
+  el.innerHTML = `<div class="pvTopo"><h3>${esc(t.pvTitle)}</h3><p>${esc(t.pvHint)}</p>
+      <input type="search" id="pvQ" autocomplete="off" placeholder="${esc(t.pvSearch)}" value="${esc(pvBusca)}"></div>
+    ${blocos}
+    <div class="pvAcoes"><button class="btn sec" id="pvCancel">${esc(t.cancel)}</button>
+      <button class="btn" id="pvOk">${esc(t.pvGo(ficam))}</button></div>`;
+  $('drop').classList.add('hide');
+  el.classList.remove('hide');
+  el.querySelectorAll('.pvRow[data-k] button').forEach(btn => btn.onclick = () => {
+    const r = btn.closest('.pvRow'), p = previa[+r.dataset.k], i = +r.dataset.i;
+    p.fora.has(i) ? p.fora.delete(i) : p.fora.add(i);
+    const y = window.scrollY;
+    desenharPrevia(); window.scrollTo(0, y);
+  });
+  $('pvQ').oninput = () => {
+    pvBusca = $('pvQ').value;
+    const pos = $('pvQ').selectionStart;
+    desenharPrevia(); $('pvQ').focus(); $('pvQ').setSelectionRange(pos, pos);
+  };
+  $('pvCancel').onclick = fecharPrevia;
+  $('pvOk').onclick = gravarPrevia;
+}
+
+async function gravarPrevia() {
+  const t = T(), res = $('res'), lista = previa;
+  if (!lista) return;
+  $('pvOk').disabled = $('pvCancel').disabled = true; $('pvOk').textContent = t.sending;
+  const linhas = [...res.querySelectorAll('div')].map(d => d.innerHTML);   // erros de leitura que já estavam
+  try {
+    for (const { nome, lido, fora } of lista) {
+      const itens = lido.itens.filter((_, i) => !fora.has(i)), excluidos = lido.itens.filter((_, i) => fora.has(i));
       const r = await pedidoUser('api/importar',
-        json('POST', { ...lido, ficheiro: f.name }));
+        json('POST', { ...lido, itens, excluidos, ficheiro: nome }));
       if (r.erro === 'albaran_repetido') {
         linhas.push(`<span class="bad">${esc(t.errDup(r.albaran))}</span>`);
       } else if (r.erro) {
-        linhas.push(`<span class="bad">${esc(f.name)}: ${esc(r.erro === 'sem_albaran' ? t.errNoAlb : t.errNet)}</span>`);
+        linhas.push(`<span class="bad">${esc(nome)}: ${esc(r.erro === 'sem_albaran' ? t.errNoAlb : t.errNet)}</span>`);
       } else {
         linhas.push(`${t.resAlb(esc(r.albaran))}: ${t.resNew(r.novos)}` +
           (r.atualizados ? `, ${t.resUpd(r.atualizados)}` : '') +
-          (r.ignorados ? `, ${t.resIgn(r.ignorados)}` : ''));
+          (r.ignorados ? `, ${t.resIgn(r.ignorados)}` : '') +
+          (r.retirados ? `, ${t.resOut(r.retirados)}` : ''));
       }
     }
+    fecharPrevia();
     res.innerHTML = `<h3>${esc(t.resTitle)}</h3>` + linhas.map(l => `<div>${l}</div>`).join('');
     res.classList.remove('hide');
     await carregarTudo();
@@ -1607,7 +1692,7 @@ async function importar(ficheiros) {
       $('irClassificar').onclick = () => mostrar('classificar');
     }
   } finally {
-    $('pick').disabled = false; $('pick').textContent = t.pickBtn; $('file').value = '';
+    if (previa) desenharPrevia();                       // falhou a meio: a revisão continua aberta
   }
 }
 
