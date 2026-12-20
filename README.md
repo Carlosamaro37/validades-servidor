@@ -222,6 +222,10 @@ Tudo abaixo de `/api/` pede sessão, menos `login` e `sessao`.
 | GET | `/api/produtos/:plu/foto` | devolve a imagem |
 | DELETE | `/api/produtos/:plu/foto` | apaga a foto |
 | GET | `/api/caducados` | produtos que caducam sem sair |
+| GET | `/api/catalogo?q=&f=` | a base de produtos, com EAN, foto, categoria e entradas; `f` = todos, sem_foto, sem_ean, sem_cat, manuais |
+| POST | `/api/produtos/:plu/ean` | `{ean, forcar?}` liga um EAN ao produto; `409 ean_de_outro` se já é de outro |
+| DELETE | `/api/eans/:ean` | desliga um EAN (**admin**) |
+| POST | `/api/produtos/:plu/fundir` | `{para}` junta um produto criado à mão ao PLU verdadeiro (**admin**) |
 | GET | `/api/categorias` | lista as categorias |
 | POST | `/api/categorias` | `{nome, cor?}` cria uma (**admin**) |
 | PATCH | `/api/categorias/:id` | `{nome?, cor?}` (**admin**) |

@@ -96,6 +96,13 @@ if (!haviaCategorias) {
   ins.run('Seco', 'ambar', 2, new Date().toISOString());
 }
 
+/* Quando cada produto entrou na base. Os que já existiam recebem a data do
+   primeiro lote que tiveram. */
+if (!db.prepare(`SELECT 1 FROM pragma_table_info('produtos') WHERE name = 'criado_em'`).get()) {
+  db.exec(`ALTER TABLE produtos ADD COLUMN criado_em TEXT`);
+  db.exec(`UPDATE produtos SET criado_em = (SELECT MIN(importado_em) FROM lotes l WHERE l.plu = produtos.plu)`);
+}
+
 for (const [tabela, coluna] of [['lotes', 'vendido_por'], ['produtos', 'foto_por'], ['utilizadores', 'foto_em'], ['relatorios', 'importado_por'], ['lotes', 'incluido_por']])
   if (!db.prepare(`SELECT 1 FROM pragma_table_info(?) WHERE name = ?`).get(tabela, coluna))
     db.exec(`ALTER TABLE ${tabela} ADD COLUMN ${coluna} TEXT`);
@@ -124,8 +131,17 @@ const q = {
       produto = excluded.produto, caducidad = excluded.caducidad,
       cajas = excluded.cajas, unidades = excluded.unidades, estado = excluded.estado`),
 
-  produto: db.prepare(`INSERT INTO produtos (plu, nome) VALUES (?, ?)
+  // a base de produtos: cada PLU novo que chega fica registado; um que já existe
+  // só atualiza o nome, e mantém foto, categoria e EAN
+  produto: db.prepare(`INSERT INTO produtos (plu, nome, criado_em)
+    VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
     ON CONFLICT (plu) DO UPDATE SET nome = excluded.nome`),
+  catalogo: db.prepare(`SELECT p.plu, p.nome, p.foto, p.foto_em, p.foto_por, p.categoria_id, p.criado_em,
+      (SELECT group_concat(e.ean, ' ') FROM eans e WHERE e.plu = p.plu) AS eans,
+      (SELECT COUNT(*) FROM lotes l WHERE l.plu = p.plu) AS entradas,
+      (SELECT MAX(l.importado_em) FROM lotes l WHERE l.plu = p.plu) AS ultima
+    FROM produtos p ORDER BY p.nome`),
+  apagarEan: db.prepare(`DELETE FROM eans WHERE ean = ?`),
   porFoto: db.prepare(`UPDATE produtos SET foto = ?, foto_em = ?, foto_por = ? WHERE plu = ?`),
   umProduto: db.prepare(`SELECT * FROM produtos WHERE plu = ?`),
   todosProdutos: db.prepare(`SELECT plu, nome, foto, foto_em, categoria_id FROM produtos ORDER BY nome`),
@@ -140,7 +156,7 @@ const q = {
   apagarCategoria: db.prepare(`DELETE FROM categorias WHERE id = ?`),
   classificar: db.prepare(`UPDATE produtos SET categoria_id = ? WHERE plu = ?`),
 
-  porEan: db.prepare(`SELECT e.ean, p.plu, p.nome, p.foto, p.foto_em
+  porEan: db.prepare(`SELECT e.ean, p.plu, p.nome, p.foto, p.foto_em, p.categoria_id
     FROM eans e JOIN produtos p ON p.plu = e.plu WHERE e.ean = ?`),
   ligarEan: db.prepare(`INSERT INTO eans (ean, plu, criado_em, criado_por) VALUES (?, ?, ?, ?)
     ON CONFLICT (ean) DO UPDATE SET plu = excluded.plu, criado_em = excluded.criado_em,
@@ -235,10 +251,31 @@ const apagarCategoria = db.transaction(id => {
   return n;
 });
 
+/** Junta um produto criado à mão (sem PLU) ao produto com o PLU verdadeiro:
+    EAN, lotes, categoria e foto passam para o PLU, e o manual desaparece.
+    Se o PLU ainda não existe na base, é criado com o nome do manual.
+    Devolve o que é preciso fazer aos ficheiros de foto depois do commit. */
+const fundirProduto = db.transaction((de, para) => {
+  const a = q.umProduto.get(de);
+  if (!q.umProduto.get(para)) q.produto.run(para, a.nome);
+  const b = q.umProduto.get(para);
+  db.prepare(`UPDATE eans SET plu = ? WHERE plu = ?`).run(para, de);
+  db.prepare(`UPDATE lotes SET plu = ?, produto = ? WHERE plu = ?`).run(para, b.nome, de);
+  if (b.categoria_id == null && a.categoria_id != null) q.classificar.run(a.categoria_id, para);
+  let foto = null;
+  if (a.foto && !b.foto) {                    // a foto do manual passa a ser a do PLU
+    const novo = para + a.foto.slice(a.foto.lastIndexOf('.'));
+    q.porFoto.run(novo, a.foto_em, a.foto_por, para);
+    foto = { mover: a.foto, para: novo };
+  } else if (a.foto) foto = { apagar: a.foto }; // o PLU já tinha foto: fica a dele
+  db.prepare(`DELETE FROM produtos WHERE plu = ?`).run(de);
+  return { nome: b.nome, foto };
+});
+
 const apagarRelatorio = db.transaction(albaran => {
   const n = q.apagarLotes.run(albaran).changes;
   q.apagarRel.run(albaran);
   return n;
 });
 
-module.exports = { db, q, importar, incluirManual, apagarRelatorio, apagarCategoria, DIR, FOTOS, AVATARES };
+module.exports = { db, q, importar, incluirManual, apagarRelatorio, apagarCategoria, fundirProduto, DIR, FOTOS, AVATARES };

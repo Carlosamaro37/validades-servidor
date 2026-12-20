@@ -5,7 +5,7 @@ const express = require('express');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { db, q, importar, incluirManual, apagarRelatorio, apagarCategoria, FOTOS, AVATARES } = require('./db');
+const { db, q, importar, incluirManual, apagarRelatorio, apagarCategoria, fundirProduto, FOTOS, AVATARES } = require('./db');
 
 const PORTA = +(process.env.PORT || 3000);
 const SENHA = process.env.SENHA || '';
@@ -283,9 +283,13 @@ app.post('/api/lotes/manual', autenticado, express.json({ limit: '4kb' }), (req,
     // um produto novo nasce já com categoria (é obrigatória quando há categorias)
     if (catId === null && haCategorias) return res.status(400).json({ erro: 'sem_categoria' });
     const nome = String(b.nome).trim().slice(0, 300);
-    let plu = ean ? `E${ean}` : null;
-    while (!plu || (!ean && q.umProduto.get(plu))) plu = 'M' + crypto.randomBytes(5).toString('hex');
-    q.produto.run(plu, nome);
+    // se quem cria sabe o PLU (etiqueta da prateleira), o produto nasce com ele e
+    // junta-se sozinho ao que vier nos albaranes; senão, fica com um código interno
+    const pluReal = b.plu_novo ? String(b.plu_novo).trim() : '';
+    if (pluReal && (!pluSeguro(pluReal) || pluManual(pluReal))) return res.status(400).json({ erro: 'plu_invalido' });
+    let plu = pluReal || (ean ? `E${ean}` : null);
+    while (!plu || (!pluReal && !ean && q.umProduto.get(plu))) plu = 'M' + crypto.randomBytes(5).toString('hex');
+    if (!q.umProduto.get(plu)) q.produto.run(plu, nome);
     produto = q.umProduto.get(plu);
   } else if (ean && q.porEan.get(ean)) {
     produto = q.umProduto.get(q.porEan.get(ean).plu);
@@ -301,6 +305,61 @@ app.post('/api/lotes/manual', autenticado, express.json({ limit: '4kb' }), (req,
   const id = incluirManual({ ean, plu: produto.plu, produto: produto.nome, lote, caducidad,
     cajas: curto(b.cajas, 10), unidades: curto(b.unidades, 10), por: req.utilizador.nome });
   res.json({ ok: true, lote: paraFora(q.porId.get(id)) });
+});
+
+/* ── base de produtos (catálogo) ─────────────────────────────────────── */
+/* Cada PLU que chega num albarán fica registado sozinho (ver db.importar).
+   Aqui vê-se a base e completa-se o que falta: foto, EAN, categoria, e
+   juntar os criados à mão ao PLU verdadeiro. */
+
+/** Produtos criados à mão, sem PLU: 'E'+ean ou 'M'+aleatório. */
+const pluManual = p => /^E\d{8,14}$/.test(p) || /^M[0-9a-f]+$/.test(p);
+
+app.get('/api/catalogo', autenticado, (req, res) => {
+  const todos = q.catalogo.all().map(p => ({
+    plu: p.plu, nome: p.nome, foto: !!p.foto, foto_v: p.foto ? Date.parse(p.foto_em) || null : null,
+    foto_por: p.foto ? p.foto_por : null, categoria_id: p.categoria_id ?? null,
+    eans: p.eans ? p.eans.split(' ') : [], entradas: p.entradas, ultima: p.ultima,
+    criado_em: p.criado_em, manual: pluManual(p.plu) }));
+  const filtros = {
+    todos: () => true, sem_foto: p => !p.foto, sem_ean: p => !p.eans.length,
+    sem_cat: p => p.categoria_id == null, manuais: p => p.manual };
+  const contagem = Object.fromEntries(Object.entries(filtros).map(([k, f]) => [k, todos.filter(f).length]));
+  const termos = normal(req.query.q).split(/\s+/).filter(Boolean);
+  const f = filtros[req.query.f] || filtros.todos;
+  const lista = todos.filter(f)
+    .filter(p => termos.every(t => normal(`${p.nome} ${p.plu} ${p.eans.join(' ')}`).includes(t)));
+  res.json({ contagem, total: lista.length, produtos: lista.slice(0, 300) });
+});
+
+// ligar um EAN a um produto (qualquer utilizador; é o mesmo que o botão + faz)
+app.post('/api/produtos/:plu/ean', autenticado, express.json({ limit: '1kb' }), (req, res) => {
+  const plu = pluSeguro(req.params.plu), ean = String(req.body?.ean || '').trim();
+  if (!plu || !q.umProduto.get(plu)) return res.status(404).json({ erro: 'produto_desconhecido' });
+  if (!eanOk(ean)) return res.status(400).json({ erro: 'ean_invalido' });
+  const atual = q.porEan.get(ean);
+  if (atual && atual.plu !== plu && !req.body?.forcar)
+    return res.status(409).json({ erro: 'ean_de_outro', produto: atual.nome });
+  q.ligarEan.run(ean, plu, new Date().toISOString(), req.utilizador.nome);
+  res.json({ ok: true });
+});
+
+app.delete('/api/eans/:ean', soAdmin, (req, res) => {
+  res.json({ ok: true, apagados: q.apagarEan.run(String(req.params.ean)).changes });
+});
+
+// juntar um produto criado à mão ao PLU verdadeiro (só administrador)
+app.post('/api/produtos/:plu/fundir', soAdmin, express.json({ limit: '1kb' }), (req, res) => {
+  const de = pluSeguro(req.params.plu), para = String(req.body?.para || '').trim();
+  if (!de || !q.umProduto.get(de)) return res.status(404).json({ erro: 'produto_desconhecido' });
+  if (!pluManual(de)) return res.status(400).json({ erro: 'nao_manual' });
+  if (!pluSeguro(para) || pluManual(para) || para === de) return res.status(400).json({ erro: 'plu_invalido' });
+  const r = fundirProduto(de, para);
+  try {                                        // ficheiros só depois de a base ter mudado
+    if (r.foto?.mover) fs.renameSync(path.join(FOTOS, path.basename(r.foto.mover)), path.join(FOTOS, r.foto.para));
+    if (r.foto?.apagar) fs.rmSync(path.join(FOTOS, path.basename(r.foto.apagar)), { force: true });
+  } catch (e) { console.error('fundir: foto', e.message); }
+  res.json({ ok: true, plu: para, nome: r.nome });
 });
 
 /* ── categorias ───────────────────────────────────────────────────────── */
