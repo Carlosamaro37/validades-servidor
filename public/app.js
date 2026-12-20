@@ -173,6 +173,11 @@ const I18N = {
     noteBtn: 'Comentar', noteTitle: 'Comentario', noteHint: 'Solo para control interno: no cambia nada en la lista.',
     notePh: 'Escribe un comentario…', noteSave: 'Guardar', noteDel: 'Borrar', noteBy: (n, d) => `${n} · ${d}`,
     noteEdit: 'Editar comentario', noteErr: 'No se ha podido guardar el comentario.',
+    dateEdit: 'Cambiar la caducidad', dateTitle: 'Cambiar caducidad',
+    dateHint: 'Corrige la fecha si la del albarán está mal. Queda registrada la fecha original y quién la cambió.',
+    dateSave: 'Guardar', dateOrig: d => `Volver a ${d}`, dateErr: 'No se ha podido cambiar la caducidad.',
+    dateDup: d => d ? `Ya está en la lista con caducidad ${d}.` : 'Ya está en la lista sin caducidad.',
+    dateWas: (d, n, q) => `Antes ${d} · cambiada por ${n} · ${q}`,
     noExp: 'Sin caducidad', out: 'Vendido', outDone: p => `“${p}” marcado como vendido`, undo: 'Deshacer',
     qty: (cx, un) => [cx && `${cx} cj`, un && `${un} ud`].filter(Boolean).join(' · '),
     alb: 'Albarán', lot: 'Lote', fotoAria: p => `Foto de ${p}`,
@@ -312,6 +317,11 @@ const I18N = {
     noteBtn: 'Comentar', noteTitle: 'Comentário', noteHint: 'Só para controlo interno: não muda nada na lista.',
     notePh: 'Escreva um comentário…', noteSave: 'Salvar', noteDel: 'Apagar', noteBy: (n, d) => `${n} · ${d}`,
     noteEdit: 'Editar comentário', noteErr: 'Não foi possível salvar o comentário.',
+    dateEdit: 'Mudar a validade', dateTitle: 'Mudar validade',
+    dateHint: 'Corrija a data se a do albarán estiver errada. Fica registrada a data original e quem mudou.',
+    dateSave: 'Salvar', dateOrig: d => `Voltar para ${d}`, dateErr: 'Não foi possível mudar a validade.',
+    dateDup: d => d ? `Já está na lista com validade ${d}.` : 'Já está na lista sem validade.',
+    dateWas: (d, n, q) => `Antes ${d} · mudada por ${n} · ${q}`,
     noExp: 'Sem validade', out: 'Vendido', outDone: p => `“${p}” marcado como vendido`, undo: 'Desfazer',
     qty: (cx, un) => [cx && `${cx} cx`, un && `${un} un`].filter(Boolean).join(' · '),
     alb: 'Albarán', lot: 'Lote', fotoAria: p => `Foto de ${p}`,
@@ -464,7 +474,7 @@ function mostrarLogin() {
   $('novo').classList.add('hide');
   $('classificar').classList.add('hide');
   $('produtos').classList.add('hide');
-  $('catSheet').classList.add('hide');
+  $('catSheet').classList.add('hide'); $('dataDlg').classList.add('hide');
   $('mais').classList.add('hide');
   pararLeitor(); fecharScan();
   $('users').classList.add('hide');
@@ -640,6 +650,8 @@ function desenhar() {
           it.albaran ? `${esc(t.alb)} ${realce(it.albaran)}` : it.incluido_por && esc(t.addedBy(it.incluido_por))
         ].filter(Boolean).join(' · ')}</div>
         ${n == null ? '' : `<div class="when">${esc(t.quando(n))}</div>`}
+        ${it.caducidad_mudada ? `<div class="antes">${esc(t.dateWas(it.caducidad_original || t.noExp,
+          it.caducidad_por || '', quandoCurto(it.caducidad_em)))}</div>` : ''}
         ${it.comentario ? `<button class="coment" aria-label="${esc(t.noteEdit)}">${realce(it.comentario)}<small>${
           esc(t.noteBy(it.comentario_por || '', quandoCurto(it.comentario_em)))}</small></button>` : ''}
         <div class="acoesIt">
@@ -650,7 +662,7 @@ function desenhar() {
         </div>
       </div>
       <div class="right">
-        <div class="date">${it.caducidad ? esc(it.caducidad) : esc(t.noExp)}</div>
+        <button class="date" aria-label="${esc(t.dateEdit)}">${it.caducidad ? esc(it.caducidad) : esc(t.noExp)}${LAPIS}</button>
         ${qt ? `<div class="qty">${esc(qt)}</div>` : ''}
       </div>
     </article>`;
@@ -663,6 +675,7 @@ function desenhar() {
     });
     const nota = ev => { const it = lotes.find(x => x.id === +el.dataset.id); if (it) abrirNota(it, ev.currentTarget); };
     el.querySelector('.coment')?.addEventListener('click', nota);
+    el.querySelector('.date').onclick = ev => { const it = lotes.find(x => x.id === +el.dataset.id); if (it) abrirData(it, ev.currentTarget); };
     el.querySelector('.notaBtn')?.addEventListener('click', nota);
     el.querySelector('.out').onclick = async ev => {
       const it = lotes.find(x => x.id === +el.dataset.id);
@@ -790,6 +803,56 @@ function abrirNota(it, origem) {
   $('ntApagar').onclick = () => gravar('');
   $('ntNao').onclick = fim;
   $('nota').onclick = e => { if (e.target === $('nota')) fim(); };
+  document.addEventListener('keydown', tecla);
+}
+
+/* ───────────────────────── 8g. Mudar a validade ───────────────────────── */
+/* Qualquer utilizador corrige a data de um item da lista. O servidor guarda
+   a original, quem e quando (aparece no card, pequeno e cinza); voltar à
+   original apaga esse registo. Mesmo produto + mesma data não se repete. */
+
+const LAPIS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>';
+
+function abrirData(it, origem) {
+  const t = T();
+  const iso = d => d ? d.split('/').reverse().join('-') : '';
+  $('dtProduto').textContent = it.produto;
+  $('dtDetalhe').textContent = [it.lote && `${t.lot} ${it.lote}`, it.albaran && `${t.alb} ${it.albaran}`].filter(Boolean).join(' · ');
+  $('dtData').value = iso(it.caducidad);
+  $('dtSem').checked = !it.caducidad; $('dtData').disabled = !it.caducidad;
+  $('dtMsg').textContent = '';
+  const orig = it.caducidad_mudada ? (it.caducidad_original || null) : undefined;
+  $('dtOrig').classList.toggle('hide', orig === undefined);
+  $('dtOrig').textContent = orig === undefined ? '' : t.dateOrig(orig || t.noExp);
+  $('dtSem').onchange = () => { $('dtData').disabled = $('dtSem').checked; if ($('dtSem').checked) $('dtData').value = ''; };
+  $('dataDlg').classList.remove('hide');
+  setTimeout(() => ($('dtSem').checked ? $('dtSim') : $('dtData')).focus(), 30);
+  const fim = () => {
+    $('dataDlg').classList.add('hide');
+    $('dtSim').onclick = $('dtNao').onclick = $('dtOrig').onclick = $('dataDlg').onclick = null;
+    document.removeEventListener('keydown', tecla);
+    origem?.isConnected ? origem.focus() : null;
+  };
+  const gravar = async caducidad => {
+    $('dtSim').disabled = $('dtOrig').disabled = true;
+    const r = await pedidoUser(`api/lotes/${it.id}/caducidad`, json('PUT', { caducidad }));
+    $('dtSim').disabled = $('dtOrig').disabled = false;
+    if (r.erro === 'ja_existe') return $('dtMsg').textContent = t.dateDup(caducidad);
+    if (r.erro || !r.lote) return $('dtMsg').textContent = t.dateErr;
+    fim();
+    const l = await api('api/lotes');                  // a ordem da lista muda com a data
+    if (l) lotes = l.lotes; else Object.assign(it, r.lote);
+    desenhar();
+  };
+  const tecla = e => { if (e.key === 'Escape') fim(); };
+  $('dtSim').onclick = () => {
+    const v = $('dtData').value;
+    if (!v && !$('dtSem').checked) { $('dtMsg').textContent = t.expMissing; return $('dtData').focus(); }
+    gravar(v ? v.split('-').reverse().join('/') : null);
+  };
+  $('dtOrig').onclick = () => gravar(orig);
+  $('dtNao').onclick = fim;
+  $('dataDlg').onclick = e => { if (e.target === $('dataDlg')) fim(); };
   document.addEventListener('keydown', tecla);
 }
 

@@ -105,7 +105,9 @@ if (!db.prepare(`SELECT 1 FROM pragma_table_info('produtos') WHERE name = 'criad
 
 for (const [tabela, coluna] of [['lotes', 'vendido_por'], ['produtos', 'foto_por'], ['utilizadores', 'foto_em'], ['relatorios', 'importado_por'], ['lotes', 'incluido_por'],
                                // comentário de controlo interno: não entra em nenhuma regra
-                               ['lotes', 'comentario'], ['lotes', 'comentario_por'], ['lotes', 'comentario_em']])
+                               ['lotes', 'comentario'], ['lotes', 'comentario_por'], ['lotes', 'comentario_em'],
+                               // validade corrigida à mão: fica a original, quem e quando
+                               ['lotes', 'caducidad_original'], ['lotes', 'caducidad_por'], ['lotes', 'caducidad_em']])
   if (!db.prepare(`SELECT 1 FROM pragma_table_info(?) WHERE name = ?`).get(tabela, coluna))
     db.exec(`ALTER TABLE ${tabela} ADD COLUMN ${coluna} TEXT`);
 
@@ -156,7 +158,8 @@ const q = {
     (chave, plu, produto, lote, albaran, caducidad, cajas, unidades, estado, importado_em)
     VALUES (@chave, @plu, @produto, @lote, @albaran, @caducidad, @cajas, @unidades, @estado, @importado_em)
     ON CONFLICT (chave) DO UPDATE SET
-      produto = excluded.produto, caducidad = excluded.caducidad,
+      produto = excluded.produto,
+      caducidad = CASE WHEN lotes.caducidad_em IS NULL THEN excluded.caducidad ELSE lotes.caducidad END,
       cajas = excluded.cajas, unidades = excluded.unidades, estado = excluded.estado`),
 
   // a base de produtos: cada PLU novo que chega fica registado; um que já existe
@@ -207,6 +210,11 @@ const q = {
     VALUES (@chave, @plu, @produto, @lote, NULL, @caducidad, @cajas, @unidades, 'ok', @importado_em, @incluido_por)`),
 
   vender:  db.prepare(`UPDATE lotes SET vendido_em = ?, vendido_por = ? WHERE id = ? AND vendido_em IS NULL`),
+  // o mesmo que naLista, sem contar o próprio item (para mudar a validade)
+  outroNaLista: db.prepare(`SELECT id, albaran, lote, caducidad FROM lotes
+    WHERE vendido_em IS NULL AND plu = ? AND IFNULL(caducidad, '') = IFNULL(?, '') AND id <> ? LIMIT 1`),
+  mudarData: db.prepare(`UPDATE lotes SET caducidad = @caducidad, caducidad_original = @original,
+    caducidad_por = @por, caducidad_em = @em WHERE id = @id AND vendido_em IS NULL`),
   comentar: db.prepare(`UPDATE lotes SET comentario = ?, comentario_por = ?, comentario_em = ? WHERE id = ?`),
   repor:   db.prepare(`UPDATE lotes SET vendido_em = NULL, vendido_por = NULL WHERE id = ?`),
 
@@ -221,7 +229,7 @@ const q = {
   apagarRel:   db.prepare(`DELETE FROM relatorios WHERE albaran = ?`),
   linha: db.prepare(`INSERT INTO albaran_linhas (albaran, plu, produto, lote, caducidad, cajas, unidades, estado, lote_id)
     VALUES (@albaran, @plu, @produto, @lote, @caducidad, @cajas, @unidades, @estado, @lote_id)`),
-  lotesDoAlb: db.prepare(`SELECT id, plu, caducidad FROM lotes WHERE albaran = ?`),
+  lotesDoAlb: db.prepare(`SELECT id, plu, caducidad, caducidad_original, caducidad_em FROM lotes WHERE albaran = ?`),
   // uma linha de outro albarán que foi ignorada por este item já estar na lista
   cobertura: db.prepare(`SELECT l.*, r.importado_em FROM albaran_linhas l JOIN relatorios r ON r.albaran = l.albaran
     WHERE l.albaran <> ? AND l.lote_id IS NULL AND l.plu = ? AND IFNULL(l.caducidad, '') = IFNULL(?, '')
@@ -346,7 +354,8 @@ const fundirProduto = db.transaction((de, para) => {
 const apagarRelatorio = db.transaction(albaran => {
   let apagados = 0, passados = 0;
   for (const l of q.lotesDoAlb.all(albaran)) {
-    const c = l.plu ? q.cobertura.get(albaran, l.plu, l.caducidad) : null;
+    // se a validade foi corrigida à mão, o outro albarán trouxe a original
+    const c = l.plu ? q.cobertura.get(albaran, l.plu, l.caducidad_em ? l.caducidad_original : l.caducidad) : null;
     if (!c) { q.apagarLote.run(l.id); apagados++; continue; }
     let chave = [c.albaran, c.plu || '', c.lote || ''].join('|');
     if (q.existeLote.get(chave)) chave += `|${c.caducidad || ''}|${c.id}`;

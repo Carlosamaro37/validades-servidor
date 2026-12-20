@@ -215,6 +215,10 @@ const paraFora = l => ({
   incluido_por: l.incluido_por,
   comentario: l.comentario || null, comentario_por: l.comentario ? l.comentario_por : null,
   comentario_em: l.comentario ? l.comentario_em : null,
+  // validade mudada à mão: a original (pode ser null = sem validade), quem e quando
+  caducidad_mudada: l.caducidad_em ? true : false,
+  caducidad_original: l.caducidad_em ? l.caducidad_original : null,
+  caducidad_por: l.caducidad_em ? l.caducidad_por : null, caducidad_em: l.caducidad_em || null,
   foto: l.foto ? true : false, foto_por: l.foto ? l.foto_por : null,
   foto_v: l.foto ? Date.parse(l.foto_em) || null : null,  // muda quando a foto muda: fura a cache
   categoria_id: l.categoria_id ?? null,
@@ -464,6 +468,28 @@ app.put('/api/lotes/:id/comentario', autenticado, express.json({ limit: '4kb' })
     : q.comentar.run(null, null, null, +req.params.id);
   if (!r.changes) return res.status(404).json({ erro: 'nao_encontrado' });
   res.json({ ok: true, lote: paraFora(q.porId.get(+req.params.id)) });
+});
+
+/* Corrigir a validade de um item da lista (qualquer utilizador). Fica
+   registada a original, quem mudou e quando; voltar à original apaga o
+   registo. A regra de repetidos vale: se o mesmo produto já está na lista
+   com a nova data, não muda (409 ja_existe). */
+app.put('/api/lotes/:id/caducidad', autenticado, express.json({ limit: '1kb' }), (req, res) => {
+  const l = q.porId.get(+req.params.id);
+  if (!l || l.vendido_em) return res.status(404).json({ erro: 'nao_encontrado' });
+  const nova = req.body?.caducidad ? String(req.body.caducidad) : null;
+  if (nova && !dataOk(nova)) return res.status(400).json({ erro: 'data_invalida' });
+  if ((nova || null) === (l.caducidad || null)) return res.json({ ok: true, lote: paraFora(l) });
+  if (l.plu) {
+    const outro = q.outroNaLista.get(l.plu, nova, l.id);
+    if (outro) return res.status(409).json({ erro: 'ja_existe', produto: l.produto, caducidad: nova,
+                                             albaran: outro.albaran, lote: outro.lote });
+  }
+  const original = l.caducidad_em ? l.caducidad_original : l.caducidad;
+  const volta = (original || null) === nova;               // voltou à original: sem registo
+  q.mudarData.run({ id: l.id, caducidad: nova, original: volta ? null : original,
+                    por: volta ? null : req.utilizador.nome, em: volta ? null : new Date().toISOString() });
+  res.json({ ok: true, lote: paraFora(q.porId.get(l.id)) });
 });
 
 app.post('/api/lotes/:id/repor', autenticado, (req, res) => {

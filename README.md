@@ -94,6 +94,15 @@ para controlo interno: qualquer utilizador escreve, troca ou apaga, e fica
 quem escreveu e quando. Não muda a validade, a ordem nem a regra de repetidos;
 entra só na pesquisa e aparece também no histórico de vendidos.
 
+## Mudar a validade
+
+Se a data do albarán estiver errada, qualquer utilizador toca na **data** do
+cartão (tem um lápis) e escolhe outra, ou marca «Sem validade». No cartão fica
+registado, pequeno e em cinza, a data original, quem mudou e quando. Voltar à
+data original apaga esse registo. A regra de repetidos continua a valer: se o
+mesmo produto já está na lista com a nova data, a mudança não é aceite. Se o
+albarán do item for apagado e o item passar para outro, a data corrigida fica.
+
 ## Fotos do Open Food Facts
 
 O [Open Food Facts](https://world.openfoodfacts.org) é uma base pública de
@@ -313,6 +322,7 @@ Tudo abaixo de `/api/` pede sessão, menos `login` e `sessao`.
 | DELETE | `/api/lotes/:id` | elimina um item da lista, sem passar pelos vendidos (**admin**) |
 | POST | `/api/lotes/manual` | `{ean?, plu \| nome, caducidad?, lote?, cajas?, unidades?}` inclui um lote à mão; `409 ja_existe` se o mesmo produto com a mesma validade já está na lista |
 | PUT | `/api/lotes/:id/comentario` | `{texto}` grava o comentário do item (até 500 caracteres); vazio apaga |
+| PUT | `/api/lotes/:id/caducidad` | `{caducidad}` (DD/MM/AAAA ou null) muda a validade de um item da lista; 409 `ja_existe` se repetir |
 
 O `:plu` é validado contra `^[A-Za-z0-9_-]{1,32}$` antes de tocar no disco, para
 que não se possa escrever fora da pasta das fotos.

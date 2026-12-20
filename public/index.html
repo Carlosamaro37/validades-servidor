@@ -113,7 +113,15 @@ button{cursor:pointer;border:0;background:none}
 .it.vencidos .when,.it.hoje .when{color:var(--bad)}
 .it.sem7 .when,.it.sem30 .when{color:var(--warn)}
 .it .right{flex:0 0 auto;text-align:right}
-.it .date{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.it .date{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;background:none;border:0;padding:2px 0;color:inherit;font-family:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+.it .date svg{width:13px;height:13px;fill:none;stroke:var(--mut);stroke-width:2;stroke-linejoin:round;opacity:.7}
+.it .antes{color:var(--mut);opacity:.75;font-size:11px;margin-top:2px;line-height:1.35}
+#dataDlg input[type=date]{width:100%;background:var(--bg);color:var(--ink);border:1.5px solid var(--line);border-radius:10px;padding:10px 11px;font:inherit;font-size:16px}
+#dataDlg input[type=date]:disabled{opacity:.5}
+#dataDlg .chk{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:14.5px}
+#dataDlg .chk input{width:20px;height:20px}
+#dataDlg .info{color:var(--bad)}
+#dataDlg #dtOrig{display:block;margin:12px auto 0}
 .it .qty{font-size:12px;color:var(--mut);margin-top:2px;white-space:nowrap}
 .it .out{margin-top:7px;border:1px solid var(--line);background:var(--bg);border-radius:9px;padding:7px 11px;font-size:13px;font-weight:600}
 mark{background:#fde68a;color:#3b2a00;border-radius:3px;padding:0 1px}
@@ -307,18 +315,18 @@ h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--
 #confirma .item small{color:var(--mut);font-size:12.5px}
 #confirma .acoes{display:flex;gap:9px}
 #confirma .acoes .btn{flex:1;text-align:center;padding:12px 10px;font-size:15px}
-#nota{position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px}
-#nota .box{width:100%;max-width:420px;background:var(--card);border-radius:16px;padding:20px;box-shadow:0 12px 40px rgba(0,0,0,.3)}
-#nota h3{margin:0 0 4px;font-size:17px;font-weight:680}
-#nota p{margin:0 0 12px;color:var(--mut);font-size:13px;line-height:1.45}
-#nota .item{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin-bottom:12px}
-#nota .item b{display:block;font-size:14.5px;line-height:1.3}
-#nota .item small{color:var(--mut);font-size:12.5px}
+#nota,#dataDlg{position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px}
+#nota .box,#dataDlg .box{width:100%;max-width:420px;background:var(--card);border-radius:16px;padding:20px;box-shadow:0 12px 40px rgba(0,0,0,.3)}
+#nota h3,#dataDlg h3{margin:0 0 4px;font-size:17px;font-weight:680}
+#nota p,#dataDlg p{margin:0 0 12px;color:var(--mut);font-size:13px;line-height:1.45}
+#nota .item,#dataDlg .item{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin-bottom:12px}
+#nota .item b,#dataDlg .item b{display:block;font-size:14.5px;line-height:1.3}
+#nota .item small,#dataDlg .item small{color:var(--mut);font-size:12.5px}
 #nota textarea{width:100%;min-height:96px;resize:vertical;background:var(--bg);color:var(--ink);border:1.5px solid var(--line);border-radius:10px;padding:10px 11px;font:inherit;font-size:16px;line-height:1.4}
 #nota textarea:focus{outline:none;border-color:var(--brand)}
-#nota .info{display:flex;justify-content:space-between;gap:8px;color:var(--mut);font-size:12px;margin:5px 0 14px}
-#nota .acoes{display:flex;gap:9px}
-#nota .acoes .btn{flex:1;text-align:center;padding:12px 8px;font-size:15px}
+#nota .info,#dataDlg .info{display:flex;justify-content:space-between;gap:8px;color:var(--mut);font-size:12px;margin:5px 0 14px}
+#nota .acoes,#dataDlg .acoes{display:flex;gap:9px}
+#nota .acoes .btn,#dataDlg .acoes .btn{flex:1;text-align:center;padding:12px 8px;font-size:15px}
 #nota .acoes #ntApagar{flex:0 0 auto;color:var(--bad)}
 .it .coment{display:block;width:100%;text-align:left;margin-top:6px;background:var(--bg);border:1px solid var(--line);border-left:3px solid var(--brand);border-radius:8px;padding:6px 9px;font-size:13px;line-height:1.4;color:var(--ink);white-space:pre-wrap;word-break:break-word}
 .it .coment small{display:block;color:var(--mut);font-size:11.5px;margin-top:2px;white-space:normal}
@@ -326,6 +334,22 @@ h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--
 .it .acoesIt .notaBtn svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
 .vend .coment{color:var(--mut);font-size:12px;margin-top:3px;font-style:italic;word-break:break-word}
 </style>
+<div id="dataDlg" class="hide" role="dialog" aria-modal="true" aria-labelledby="dtTitulo">
+  <div class="box">
+    <h3 id="dtTitulo" data-i18n="dateTitle"></h3>
+    <p data-i18n="dateHint"></p>
+    <div class="item"><b id="dtProduto"></b><small id="dtDetalhe"></small></div>
+    <input type="date" id="dtData">
+    <label class="chk"><input type="checkbox" id="dtSem"><span data-i18n="noExp"></span></label>
+    <div class="info"><span id="dtMsg"></span></div>
+    <div class="acoes">
+      <button class="btn sec" id="dtNao" data-i18n="cancel"></button>
+      <button class="btn" id="dtSim" data-i18n="dateSave"></button>
+    </div>
+    <button class="linkBtn" id="dtOrig"></button>
+  </div>
+</div>
+
 <div id="nota" class="hide" role="dialog" aria-modal="true" aria-labelledby="ntTitulo">
   <div class="box">
     <h3 id="ntTitulo" data-i18n="noteTitle"></h3>
