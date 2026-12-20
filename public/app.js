@@ -237,6 +237,11 @@ const I18N = {
     cAddEanPh: 'Escanea o escribe un EAN', cAddEan: 'Vincular', cEanAdded: 'EAN vinculado.',
     cEanOther: p => `Ese EAN ya es de «${p}». ¿Pasarlo a este producto?`, cEanMove: 'Pasar a este',
     cUnlink: e => `¿Desvincular el EAN ${e}?`, cUnlinkYes: 'Desvincular',
+    cDel: 'Eliminar producto', cDelTitle: '¿Eliminar este producto de la base?',
+    cDelText: (n, manual) => [n ? (n === 1 ? 'También sale de la lista 1 artículo.' : `También salen de la lista ${n} artículos.`) : '',
+      'Se borran la foto y los EAN. El historial de vendidos se queda.',
+      manual ? '' : 'Si este PLU vuelve en un albarán, se registra de nuevo, sin foto ni EAN.'].filter(Boolean).join(' '),
+    cDeleted: p => `«${p}» eliminado de la base.`,
     cFuseTitle: 'Vincular al PLU del albarán', cFuseHint: 'Este producto se creó a mano y no tiene PLU. Escribe su PLU (está en la etiqueta y en el albarán): la foto, los EAN, la categoría y los lotes pasan a ese PLU, y los próximos albaranes ya los traen.',
     cFusePh: 'PLU', cFuseBtn: 'Vincular', cFuseConfirm: p => `¿Pasar este producto al PLU ${p}?`,
     cFuseText: 'La foto, los EAN, la categoría y los lotes pasan a ese PLU. Si ese PLU ya tiene foto, se queda la suya.',
@@ -358,6 +363,11 @@ const I18N = {
     cAddEanPh: 'Escaneie ou digite um EAN', cAddEan: 'Vincular', cEanAdded: 'EAN vinculado.',
     cEanOther: p => `Esse EAN já é de «${p}». Passar para este produto?`, cEanMove: 'Passar para este',
     cUnlink: e => `Desvincular o EAN ${e}?`, cUnlinkYes: 'Desvincular',
+    cDel: 'Eliminar produto', cDelTitle: 'Eliminar este produto da base?',
+    cDelText: (n, manual) => [n ? (n === 1 ? 'Também sai da lista 1 item.' : `Também saem da lista ${n} itens.`) : '',
+      'A foto e os EAN são apagados. O histórico de vendidos fica.',
+      manual ? '' : 'Se este PLU voltar num albarán, é registado de novo, sem foto nem EAN.'].filter(Boolean).join(' '),
+    cDeleted: p => `«${p}» eliminado da base.`,
     cFuseTitle: 'Vincular ao PLU do albarán', cFuseHint: 'Este produto foi criado à mão e não tem PLU. Digite o PLU (está na etiqueta e no albarán): a foto, os EAN, a categoria e os lotes passam para esse PLU, e os próximos albaranes já os trazem.',
     cFusePh: 'PLU', cFuseBtn: 'Vincular', cFuseConfirm: p => `Passar este produto para o PLU ${p}?`,
     cFuseText: 'A foto, os EAN, a categoria e os lotes passam para esse PLU. Se esse PLU já tiver foto, fica a dele.',
@@ -834,6 +844,7 @@ function detalheProduto(p) {
       <div class="linha"><input class="paraPlu" inputmode="numeric" maxlength="32" autocomplete="off" placeholder="${esc(t.cFusePh)}">
         <button class="btn fundir">${esc(t.cFuseBtn)}</button></div>` : ''}
     <div class="msg"></div>
+    ${eAdmin() ? `<button class="btn sec apagarProd" style="color:var(--bad);justify-self:start;margin-top:4px">${esc(t.cDel)}</button>` : ''}
   </div>`;
 }
 
@@ -859,6 +870,17 @@ function ligarDetalhe(el, p) {
     const ean = b.dataset.ean;
     if (!await confirmar({ titulo: t.cUnlink(ean), texto: '', sim: t.cUnlinkYes, produto: p.nome, detalhe: `EAN ${ean}` })) return;
     if (await api(`api/eans/${ean}`, { method: 'DELETE' })) carregarCatalogo();
+  });
+  el.querySelector('.apagarProd')?.addEventListener('click', async ev => {
+    const pv = pluVisivel(p.plu);
+    if (!await confirmar({ titulo: t.cDelTitle, texto: t.cDelText(p.na_lista, p.manual), sim: t.cDel, produto: p.nome,
+        detalhe: [pv && pv[0] === 'PLU' && pv.join(' '), p.eans.length && `EAN ${p.eans.join(', ')}`].filter(Boolean).join(' · ') }, ev.currentTarget)) return;
+    const r = await api(`api/produtos/${encodeURIComponent(p.plu)}`, { method: 'DELETE' });
+    if (!r) return msg(t.delErr);
+    cAberto = null;
+    const l = await api('api/lotes'); if (l) lotes = l.lotes;
+    await carregarCatalogo();
+    $('cresumo').textContent = t.cDeleted(p.nome);
   });
   el.querySelector('.fundir')?.addEventListener('click', async ev => {
     const para = el.querySelector('.paraPlu').value.trim();

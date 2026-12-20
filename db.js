@@ -167,7 +167,8 @@ const q = {
   catalogo: db.prepare(`SELECT p.plu, p.nome, p.foto, p.foto_em, p.foto_por, p.categoria_id, p.criado_em,
       (SELECT group_concat(e.ean, ' ') FROM eans e WHERE e.plu = p.plu) AS eans,
       (SELECT COUNT(*) FROM lotes l WHERE l.plu = p.plu) AS entradas,
-      (SELECT MAX(l.importado_em) FROM lotes l WHERE l.plu = p.plu) AS ultima
+      (SELECT MAX(l.importado_em) FROM lotes l WHERE l.plu = p.plu) AS ultima,
+      (SELECT COUNT(*) FROM lotes l WHERE l.plu = p.plu AND l.vendido_em IS NULL) AS na_lista
     FROM produtos p ORDER BY p.nome`),
   apagarEan: db.prepare(`DELETE FROM eans WHERE ean = ?`),
   porFoto: db.prepare(`UPDATE produtos SET foto = ?, foto_em = ?, foto_por = ? WHERE plu = ?`),
@@ -347,6 +348,21 @@ const apagarRelatorio = db.transaction(albaran => {
   return { apagados, passados };
 });
 
+/** Eliminar um produto da base (cadastro errado; só administrador). Saem o
+    produto, os seus EAN e os itens que ainda estão na lista; o histórico
+    de vendidos fica. Devolve { foto, lotes } (a foto apaga-se depois). */
+const eliminarProduto = db.transaction(plu => {
+  const p = q.umProduto.get(plu);
+  if (!p) return null;
+  let lotes = 0;
+  for (const { id } of db.prepare(`SELECT id FROM lotes WHERE plu = ? AND vendido_em IS NULL`).all(plu)) {
+    q.apagarLote.run(id); q.linhaEliminada.run(id); lotes++;
+  }
+  db.prepare(`DELETE FROM eans WHERE plu = ?`).run(plu);
+  db.prepare(`DELETE FROM produtos WHERE plu = ?`).run(plu);
+  return { foto: p.foto, lotes };
+});
+
 /** Eliminar um item da lista (só administrador). */
 const eliminarLote = db.transaction(id => {
   const n = q.apagarLote.run(id).changes;
@@ -354,4 +370,4 @@ const eliminarLote = db.transaction(id => {
   return n;
 });
 
-module.exports = { db, q, importar, eliminarLote, incluirManual, apagarRelatorio, apagarCategoria, fundirProduto, DIR, FOTOS, AVATARES };
+module.exports = { db, q, importar, eliminarLote, eliminarProduto, incluirManual, apagarRelatorio, apagarCategoria, fundirProduto, DIR, FOTOS, AVATARES };

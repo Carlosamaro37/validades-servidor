@@ -5,7 +5,7 @@ const express = require('express');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { db, q, importar, eliminarLote, incluirManual, apagarRelatorio, apagarCategoria, fundirProduto, FOTOS, AVATARES } = require('./db');
+const { db, q, importar, eliminarLote, eliminarProduto, incluirManual, apagarRelatorio, apagarCategoria, fundirProduto, FOTOS, AVATARES } = require('./db');
 
 const PORTA = +(process.env.PORT || 3000);
 const SENHA = process.env.SENHA || '';
@@ -343,7 +343,7 @@ app.get('/api/catalogo', autenticado, (req, res) => {
     plu: p.plu, nome: p.nome, foto: !!p.foto, foto_v: p.foto ? Date.parse(p.foto_em) || null : null,
     foto_por: p.foto ? p.foto_por : null, categoria_id: p.categoria_id ?? null,
     eans: p.eans ? p.eans.split(' ') : [], entradas: p.entradas, ultima: p.ultima,
-    criado_em: p.criado_em, manual: pluManual(p.plu) }));
+    criado_em: p.criado_em, manual: pluManual(p.plu), na_lista: p.na_lista }));
   const filtros = {
     todos: () => true, sem_foto: p => !p.foto, sem_ean: p => !p.eans.length,
     sem_cat: p => p.categoria_id == null, manuais: p => p.manual };
@@ -365,6 +365,15 @@ app.post('/api/produtos/:plu/ean', autenticado, express.json({ limit: '1kb' }), 
     return res.status(409).json({ erro: 'ean_de_outro', produto: atual.nome });
   q.ligarEan.run(ean, plu, new Date().toISOString(), req.utilizador.nome);
   res.json({ ok: true });
+});
+
+// eliminar um produto da base (cadastro errado): só administrador
+app.delete('/api/produtos/:plu', soAdmin, (req, res) => {
+  const plu = pluSeguro(req.params.plu);
+  const r = plu && eliminarProduto(plu);
+  if (!r) return res.status(404).json({ erro: 'produto_desconhecido' });
+  if (r.foto) fs.rmSync(path.join(FOTOS, path.basename(r.foto)), { force: true });   // depois da base
+  res.json({ ok: true, lotes: r.lotes });
 });
 
 app.delete('/api/eans/:ean', soAdmin, (req, res) => {

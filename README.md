@@ -51,7 +51,9 @@ albarán novo, já vem com tudo.
 A tela **Productos** (botão no fundo da lista, para todos) mostra a base, com
 pesquisa por nome, PLU ou EAN e filtros: sem foto, sem EAN, sem categoria e
 criados à mão. Em cada produto pode pôr-se a foto, a categoria e vincular EAN
-(o leitor do PDA escreve direto no campo). O administrador pode desvincular EAN.
+(o leitor do PDA escreve direto no campo). O administrador pode desvincular EAN
+e **eliminar um produto** cadastrado errado (sai também da lista; se o PLU voltar
+num albarán, regista-se de novo).
 
 **Produtos criados à mão** (botão +, sem PLU) ficam com um código interno.
 Para que se juntem ao que vier nos albaranes:
@@ -261,6 +263,7 @@ Tudo abaixo de `/api/` pede sessão, menos `login` e `sessao`.
 | GET | `/api/caducados` | produtos que caducam sem sair |
 | GET | `/api/catalogo?q=&f=` | a base de produtos, com EAN, foto, categoria e entradas; `f` = todos, sem_foto, sem_ean, sem_cat, manuais |
 | POST | `/api/produtos/:plu/ean` | `{ean, forcar?}` liga um EAN ao produto; `409 ean_de_outro` se já é de outro |
+| DELETE | `/api/produtos/:plu` | elimina um produto da base (cadastro errado): saem o produto, os EAN, a foto e os itens que ainda estão na lista; o histórico de vendidos fica (**admin**) |
 | DELETE | `/api/eans/:ean` | desliga um EAN (**admin**) |
 | POST | `/api/produtos/:plu/fundir` | `{para}` junta um produto criado à mão ao PLU verdadeiro |
 | GET | `/api/categorias` | lista as categorias |
