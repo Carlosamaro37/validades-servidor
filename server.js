@@ -312,8 +312,10 @@ app.post('/api/lotes/manual', autenticado, express.json({ limit: '4kb' }), (req,
   if (catId !== null) q.classificar.run(catId, produto.plu);
   else if (produto.categoria_id == null && haCategorias) return res.status(400).json({ erro: 'sem_categoria' });
 
-  const igual = q.manualIgual.get(produto.plu, caducidad, lote);
-  if (igual && !b.forcar) return res.status(409).json({ erro: 'ja_existe', id: igual.id });
+  // mesmo produto com a mesma validade já na lista: não entra (ver q.naLista)
+  const igual = q.naLista.get(produto.plu, caducidad);
+  if (igual) return res.status(409).json({ erro: 'ja_existe', id: igual.id, produto: produto.nome,
+    albaran: igual.albaran, lote: igual.lote, caducidad: igual.caducidad, incluido_por: igual.incluido_por });
 
   const id = incluirManual({ ean, plu: produto.plu, produto: produto.nome, lote, caducidad,
     cajas: curto(b.cajas, 10), unidades: curto(b.unidades, 10), por: req.utilizador.nome });

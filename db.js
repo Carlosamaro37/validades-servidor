@@ -164,9 +164,12 @@ const q = {
       criado_por = excluded.criado_por`),
   eansDoProduto: db.prepare(`SELECT ean FROM eans WHERE plu = ?`),
 
-  // lotes incluídos à mão não têm albarán
-  manualIgual: db.prepare(`SELECT id FROM lotes WHERE albaran IS NULL AND vendido_em IS NULL
-    AND plu = ? AND IFNULL(caducidad, '') = IFNULL(?, '') AND IFNULL(lote, '') = IFNULL(?, '')`),
+  /* Regra da lista: o mesmo produto (PLU; o EAN leva ao PLU) com a mesma
+     validade só aparece uma vez. Vale para a importação e para o botão +;
+     o lote, as quantidades e o comentário não contam. Só se compara com o
+     que ainda está na lista: o que já saiu (vendido) não bloqueia. */
+  naLista: db.prepare(`SELECT id, albaran, lote, caducidad, incluido_por FROM lotes
+    WHERE vendido_em IS NULL AND plu = ? AND IFNULL(caducidad, '') = IFNULL(?, '') LIMIT 1`),
   inserirManual: db.prepare(`INSERT INTO lotes
     (chave, plu, produto, lote, albaran, caducidad, cajas, unidades, estado, importado_em, incluido_por)
     VALUES (@chave, @plu, @produto, @lote, NULL, @caducidad, @cajas, @unidades, 'ok', @importado_em, @incluido_por)`),
@@ -212,7 +215,7 @@ const importar = db.transaction((cab, itens, ficheiro, por) => {
   const existente = q.umRelatorio.get(cab.albaran);
   if (existente) throw Object.assign(new Error('albaran_repetido'), { codigo: 'albaran_repetido', existente });
   const agora = new Date().toISOString();
-  let novos = 0, atualizados = 0;
+  let novos = 0, atualizados = 0, ignorados = 0;
   for (const it of itens) {
     const linha = {
       plu: it.plu || null, produto: it.produto, lote: it.lote || null,
@@ -223,14 +226,16 @@ const importar = db.transaction((cab, itens, ficheiro, por) => {
       importado_em: agora
     };
     linha.chave = [linha.albaran || '', linha.plu || '', linha.lote || ''].join('|');
-    if (q.existeLote.get(linha.chave)) atualizados++; else novos++;
+    if (linha.plu) q.produto.run(linha.plu, linha.produto);   // a base de produtos regista sempre
+    if (q.existeLote.get(linha.chave)) atualizados++;
+    else if (linha.plu && q.naLista.get(linha.plu, linha.caducidad)) { ignorados++; continue; }
+    else novos++;
     q.inserirLote.run(linha);
-    if (linha.plu) q.produto.run(linha.plu, linha.produto);
   }
   q.relatorio.run({ albaran: cab.albaran || null, proveedor: cab.proveedor || null,
                     fecha: cab.fecha || null, ficheiro: ficheiro || null, importado_em: agora,
                     importado_por: por || null });
-  return { novos, atualizados };
+  return { novos, atualizados, ignorados };
 });
 
 /** Um lote incluído à mão (botão +). d.plu já tem de existir em produtos. */

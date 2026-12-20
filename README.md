@@ -59,6 +59,14 @@ Para que se juntem ao que vier nos albaranes:
 - depois, qualquer utilizador abre o produto em **Productos** e vincula-o ao PLU:
   a foto, os EAN, a categoria e os lotes passam para esse PLU.
 
+## Sem repetidos na lista
+
+O mesmo produto (mesmo PLU, ou EAN do mesmo produto) com a **mesma validade**
+só aparece uma vez na lista. Ao importar um albarán, o que já está na lista
+com essa validade é ignorado (o resultado diz quantos); no botão +, o app
+avisa e não adiciona. O lote, as quantidades e o comentário não contam.
+Só se compara com o que ainda está na lista: o que já foi vendido não bloqueia.
+
 ## Categorias
 
 Cada albarán traz refrigerados e secos misturados, e o relatório não diz qual
@@ -224,7 +232,7 @@ Tudo abaixo de `/api/` pede sessão, menos `login` e `sessao`.
 | GET | `/api/lotes?vendidos=1` | os últimos 300 vendidos, com `vendido_por` (tela **Vendidos**, **admin**) |
 | POST | `/api/lotes/:id/vendido` | marca como vendido |
 | POST | `/api/lotes/:id/repor` | desfaz |
-| POST | `/api/importar` | `{albaran, proveedor, fecha, itens[]}` (**admin**). O albarán é obrigatório; se já existe devolve `409 albaran_repetido` e não grava nada |
+| POST | `/api/importar` | `{albaran, proveedor, fecha, itens[]}` (**admin**). O albarán é obrigatório; se já existe devolve `409 albaran_repetido` e não grava nada. Devolve `{novos, atualizados, ignorados}` |
 | GET | `/api/relatorios` | relatórios importados, com contagens |
 | DELETE | `/api/relatorios/:albaran` | apaga o relatório e os seus lotes (**admin**) |
 | GET | `/api/utilizadores` | lista os utilizadores (**admin**) |
@@ -251,7 +259,7 @@ Tudo abaixo de `/api/` pede sessão, menos `login` e `sessao`.
 | PUT | `/api/produtos/:plu/categoria` | `{categoria_id \| null}` classifica um produto |
 | GET | `/api/ean/:ean` | a que produto pertence um código de barras (`produto: null` se ainda não se conhece) |
 | GET | `/api/produtos?q=` | procura produtos por nome ou PLU, sem ligar a acentos |
-| POST | `/api/lotes/manual` | `{ean?, plu \| nome, caducidad?, lote?, cajas?, unidades?, forcar?}` inclui um lote à mão; `409 ja_existe` se o mesmo produto, validade e lote já está na lista |
+| POST | `/api/lotes/manual` | `{ean?, plu \| nome, caducidad?, lote?, cajas?, unidades?}` inclui um lote à mão; `409 ja_existe` se o mesmo produto com a mesma validade já está na lista |
 
 O `:plu` é validado contra `^[A-Za-z0-9_-]{1,32}$` antes de tocar no disco, para
 que não se possa escrever fora da pasta das fotos.

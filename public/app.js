@@ -205,8 +205,8 @@ const I18N = {
     boxLabel: 'Cajas (opcional)', unitLabel: 'Unidades (opcional)', addBtn: 'Añadir a la lista',
     expMissing: 'Indica la caducidad o marca «Sin caducidad».',
     added: p => `Añadido: ${p}. Puedes escanear el siguiente.`,
-    dupTitle: 'Ya está en la lista', dupText: 'Este producto ya está en la lista con la misma caducidad y lote. ¿Añadirlo otra vez?',
-    dupYes: 'Añadir igualmente',
+    dupNo: (p, d) => `No añadido: «${p}» ya está en la lista con caducidad ${d}.`, dupNoDate: p => `No añadido: «${p}» ya está en la lista sin caducidad.`,
+    resIgn: n => n === 1 ? '1 ignorado (ya en la lista con la misma caducidad)' : `${n} ignorados (ya en la lista con la misma caducidad)`,
     catAll: 'Todas', catNone: 'Sin categoría', catsTitle: 'Categorías', newCat: 'Nueva categoría',
     catNamePh: 'Nombre (ej. Congelados)', createCatBtn: 'Crear categoría', catLabel: 'Categoría', save: 'Guardar',
     catProducts: n => n === 1 ? '1 producto' : `${n} productos`,
@@ -318,8 +318,8 @@ const I18N = {
     boxLabel: 'Caixas (opcional)', unitLabel: 'Unidades (opcional)', addBtn: 'Adicionar à lista',
     expMissing: 'Indique a validade ou marque «Sem validade».',
     added: p => `Adicionado: ${p}. Pode escanear o próximo.`,
-    dupTitle: 'Já está na lista', dupText: 'Este produto já está na lista com a mesma validade e lote. Adicionar de novo?',
-    dupYes: 'Adicionar mesmo assim',
+    dupNo: (p, d) => `Não adicionado: «${p}» já está na lista com validade ${d}.`, dupNoDate: p => `Não adicionado: «${p}» já está na lista sem validade.`,
+    resIgn: n => n === 1 ? '1 ignorado (já na lista com a mesma validade)' : `${n} ignorados (já na lista com a mesma validade)`,
     catAll: 'Todas', catNone: 'Sem categoria', catsTitle: 'Categorias', newCat: 'Nova categoria',
     catNamePh: 'Nome (ex. Congelados)', createCatBtn: 'Criar categoria', catLabel: 'Categoria', save: 'Guardar',
     catProducts: n => n === 1 ? '1 produto' : `${n} produtos`,
@@ -1344,12 +1344,12 @@ $('passoDados').onsubmit = async e => {
     categoria_id: $('novoCat').value ? +$('novoCat').value : null,
     ...(p.novo ? { nome: p.nome, plu_novo: p.plu_novo } : { plu: p.plu })
   };
-  let r = await pedidoUser('api/lotes/manual', json('POST', corpo));
+  const r = await pedidoUser('api/lotes/manual', json('POST', corpo));
   if (r.erro === 'ja_existe') {
-    const sim = await confirmar({ titulo: t.dupTitle, texto: t.dupText, sim: t.dupYes, produto: p.nome,
-      detalhe: [corpo.lote && `${t.lot} ${corpo.lote}`, corpo.caducidad || t.noExp].filter(Boolean).join(' · ') });
-    if (!sim) return;
-    r = await pedidoUser('api/lotes/manual', json('POST', { ...corpo, forcar: true }));
+    // a regra da lista: mesmo produto e mesma validade não entra duas vezes
+    const nome = r.produto || p.nome;
+    msgNovo('novoMsg', r.caducidad ? t.dupNo(nome, r.caducidad) : t.dupNoDate(nome));
+    return $('novoCad').focus();
   }
   if (r.erro) return msgNovo('novoMsg', t.addErr[r.erro] || t.errNet);
   // só agora o produto novo existe no servidor e tem plu: a foto vai a seguir
@@ -1487,7 +1487,8 @@ async function importar(ficheiros) {
         linhas.push(`<span class="bad">${esc(f.name)}: ${esc(r.erro === 'sem_albaran' ? t.errNoAlb : t.errNet)}</span>`);
       } else {
         linhas.push(`${t.resAlb(esc(r.albaran))}: ${t.resNew(r.novos)}` +
-          (r.atualizados ? `, ${t.resUpd(r.atualizados)}` : ''));
+          (r.atualizados ? `, ${t.resUpd(r.atualizados)}` : '') +
+          (r.ignorados ? `, ${t.resIgn(r.ignorados)}` : ''));
       }
     }
     res.innerHTML = `<h3>${esc(t.resTitle)}</h3>` + linhas.map(l => `<div>${l}</div>`).join('');
