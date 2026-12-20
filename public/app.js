@@ -179,6 +179,7 @@ const I18N = {
     resTitle: 'Resultado de la importación', resNew: n => `${n} productos nuevos`, resUpd: n => `${n} actualizados`,
     resAlb: a => `Albarán ${a}`,
     pvTitle: 'Revisa antes de incluir', pvHint: 'Quita lo que no necesitas controlar (por ejemplo, carne que se vende enseguida). Lo quitado no entra en la lista, pero queda en el historial del albarán.',
+    pvAll: 'Todos', pvNoExp: 'Sin caducidad', pvOutNoExp: n => `Quitar los ${n} sin caducidad`, pvInNoExp: n => `Volver a incluir los ${n} sin caducidad`,
     pvSearch: 'Buscar en el albarán', pvOut: 'Quitar', pvIn: 'Incluir', pvAlready: 'Ya en la lista',
     pvCount: (n, m) => `${n} de ${m} se incluirán`, pvGo: n => `Incluir en la lista (${n})`, pvNone: 'Nada que coincida.',
     resOut: n => n === 1 ? '1 quitado en la revisión' : `${n} quitados en la revisión`,
@@ -309,6 +310,7 @@ const I18N = {
     resTitle: 'Resultado da importação', resNew: n => `${n} produtos novos`, resUpd: n => `${n} atualizados`,
     resAlb: a => `Albarán ${a}`,
     pvTitle: 'Revise antes de incluir', pvHint: 'Tire o que não precisa controlar (por exemplo, carne que vende logo). O que tirar não entra na lista, mas fica no histórico do albarán.',
+    pvAll: 'Todos', pvNoExp: 'Sem validade', pvOutNoExp: n => `Tirar os ${n} sem validade`, pvInNoExp: n => `Voltar a incluir os ${n} sem validade`,
     pvSearch: 'Buscar no albarán', pvOut: 'Tirar', pvIn: 'Incluir', pvAlready: 'Já na lista',
     pvCount: (n, m) => `${n} de ${m} serão incluídos`, pvGo: n => `Incluir na lista (${n})`, pvNone: 'Nada encontrado.',
     resOut: n => n === 1 ? '1 tirado na revisão' : `${n} tirados na revisão`,
@@ -1582,7 +1584,7 @@ $('camara').onchange = $('galeria').onchange = async e => {
    (tirar o que não precisa de controlo, como carne que se vende logo), e
    só depois gravar. O que se tira fica no histórico do albarán. */
 let previa = null;          // [{ nome, lido, fora: Set de índices }] à espera de confirmação
-let pvBusca = '';
+let pvBusca = '', pvFiltro = 'todos';            // 'todos' | 'semcad'
 
 async function importar(ficheiros) {
   const t = T(), err = $('err'), res = $('res');
@@ -1611,7 +1613,7 @@ async function importar(ficheiros) {
   }
   if (erros.length) { res.innerHTML = `<h3>${esc(t.resTitle)}</h3>` + erros.map(l => `<div>${l}</div>`).join(''); res.classList.remove('hide'); }
   if (!lidos.length) return;
-  previa = lidos; pvBusca = '';
+  previa = lidos; pvBusca = ''; pvFiltro = 'todos';
   desenharPrevia();
   $('previa').scrollIntoView({ block: 'start' });
 }
@@ -1623,8 +1625,14 @@ function desenharPrevia() {
   const naLista = new Set(lotes.map(l => `${l.plu}|${l.caducidad || ''}`));
   const ficam = previa.reduce((s, p) => s + p.lido.itens.length - p.fora.size, 0);
   const b = norm(pvBusca).trim();
+  // sem validade: em todos os albaranes em revisão
+  const semCad = previa.flatMap((p, k) => p.lido.itens.map((it, i) => ({ p, i, it })).filter(x => !x.it.caducidad));
+  if (!semCad.length) pvFiltro = 'todos';
+  const todosForaSC = semCad.length && semCad.every(x => x.p.fora.has(x.i));
+  const total = previa.reduce((s, p) => s + p.lido.itens.length, 0);
   const blocos = previa.map((p, k) => {
     const rows = p.lido.itens.map((it, i) => ({ it, i }))
+      .filter(({ it }) => pvFiltro !== 'semcad' || !it.caducidad)
       .filter(({ it }) => !b || norm(`${it.produto} ${it.plu || ''} ${it.lote || ''}`).includes(b))
       .map(({ it, i }) => {
         const fora = p.fora.has(i), ja = it.plu && naLista.has(`${it.plu}|${it.caducidad || ''}`);
@@ -1639,7 +1647,12 @@ function desenharPrevia() {
       ${rows || `<div class="pvRow"><small>${esc(t.pvNone)}</small></div>`}</section>`;
   }).join('');
   el.innerHTML = `<div class="pvTopo"><h3>${esc(t.pvTitle)}</h3><p>${esc(t.pvHint)}</p>
-      <input type="search" id="pvQ" autocomplete="off" placeholder="${esc(t.pvSearch)}" value="${esc(pvBusca)}"></div>
+      <input type="search" id="pvQ" autocomplete="off" placeholder="${esc(t.pvSearch)}" value="${esc(pvBusca)}">
+      ${semCad.length ? `<div class="pvFiltros">
+        <button type="button" data-f="todos" aria-pressed="${pvFiltro === 'todos'}">${esc(t.pvAll)} <small>${total}</small></button>
+        <button type="button" data-f="semcad" aria-pressed="${pvFiltro === 'semcad'}">${esc(t.pvNoExp)} <small>${semCad.length}</small></button>
+      </div>
+      <button type="button" class="btn sec" id="pvSC">${esc(todosForaSC ? t.pvInNoExp(semCad.length) : t.pvOutNoExp(semCad.length))}</button>` : ''}</div>
     ${blocos}
     <div class="pvAcoes"><button class="btn sec" id="pvCancel">${esc(t.cancel)}</button>
       <button class="btn" id="pvOk">${esc(t.pvGo(ficam))}</button></div>`;
@@ -1648,6 +1661,13 @@ function desenharPrevia() {
   el.querySelectorAll('.pvRow[data-k] button').forEach(btn => btn.onclick = () => {
     const r = btn.closest('.pvRow'), p = previa[+r.dataset.k], i = +r.dataset.i;
     p.fora.has(i) ? p.fora.delete(i) : p.fora.add(i);
+    const y = window.scrollY;
+    desenharPrevia(); window.scrollTo(0, y);
+  });
+  el.querySelectorAll('.pvFiltros button').forEach(btn => btn.onclick = () => { pvFiltro = btn.dataset.f; desenharPrevia(); });
+  $('pvSC')?.addEventListener('click', () => {
+    // todos já fora: voltam todos; senão, saem todos
+    semCad.forEach(x => todosForaSC ? x.p.fora.delete(x.i) : x.p.fora.add(x.i));
     const y = window.scrollY;
     desenharPrevia(); window.scrollTo(0, y);
   });

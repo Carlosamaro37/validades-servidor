@@ -154,6 +154,12 @@ mark{background:#fde68a;color:#3b2a00;border-radius:3px;padding:0 1px}
 #previa .pvTopo h3{margin:0;font-size:16px}
 #previa .pvTopo p{margin:0;color:var(--mut);font-size:13px;line-height:1.45}
 #previa .pvTopo input{width:100%;background:var(--card);border:1.5px solid var(--line);border-radius:10px;padding:10px 11px;font-size:16px}
+#previa .pvFiltros{display:flex;gap:7px;flex-wrap:wrap}
+#previa .pvFiltros button{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:13px;font-weight:600}
+#previa .pvFiltros button small{color:var(--mut);font-variant-numeric:tabular-nums}
+#previa .pvFiltros button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#previa .pvFiltros button[aria-pressed=true] small{color:inherit;opacity:.75}
+#previa #pvSC{padding:10px 12px;font-size:14px}
 #previa .pvAlb{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:10px;overflow:hidden}
 #previa .pvCab{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--bg)}
 #previa .pvCab b{font-size:14.5px}

@@ -66,7 +66,9 @@ Para que se juntem ao que vier nos albaranes:
 Ao abrir o PDF, nada é gravado logo: o app mostra todos os produtos do
 albarán para rever. Cada linha tem **Quitar** (e **Incluir** para voltar
 atrás), há uma pesquisa dentro do albarán e os que já estão na lista com a
-mesma validade aparecem marcados. Só **Incluir en la lista** grava. O que se
+mesma validade aparecem marcados. Quando há produtos sem validade, aparece o
+filtro **Sin caducidad** e um botão para tirar (ou voltar a incluir) todos
+eles de uma vez. Só **Incluir en la lista** grava. O que se
 tira (por exemplo, carne que se vende logo) não entra na lista nem na base de
 produtos, mas fica no histórico do albarán.
 
