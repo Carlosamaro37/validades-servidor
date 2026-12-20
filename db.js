@@ -115,7 +115,8 @@ const ISO = `CASE WHEN caducidad LIKE '__/__/____'
   THEN substr(caducidad,7,4)||'-'||substr(caducidad,4,2)||'-'||substr(caducidad,1,2) END`;
 
 const SEL = `SELECT l.*, ${ISO} AS iso, p.foto AS foto, p.foto_em AS foto_em, p.foto_por AS foto_por,
-             p.categoria_id AS categoria_id
+             p.categoria_id AS categoria_id,
+             (SELECT group_concat(e.ean, ' ') FROM eans e WHERE e.plu = l.plu) AS eans
              FROM lotes l LEFT JOIN produtos p ON p.plu = l.plu`;
 
 const q = {

@@ -215,7 +215,8 @@ const paraFora = l => ({
   incluido_por: l.incluido_por,
   foto: l.foto ? true : false, foto_por: l.foto ? l.foto_por : null,
   foto_v: l.foto ? Date.parse(l.foto_em) || null : null,  // muda quando a foto muda: fura a cache
-  categoria_id: l.categoria_id ?? null
+  categoria_id: l.categoria_id ?? null,
+  eans: l.eans ? l.eans.split(' ') : []          // para a pesquisa por código de barras
 });
 
 app.get('/api/lotes', autenticado, (req, res) => {
@@ -235,6 +236,18 @@ app.post('/api/lotes/:id/vendido', autenticado, (req, res) => {
 
 const eanOk = e => /^\d{8,14}$/.test(e || '');
 const normal = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+// o mesmo código pode chegar com zeros à esquerda (UPC-12, EAN-13, GTIN-14): compara-se sem eles
+const semZeros = t => /^\d{8,14}$/.test(t) ? t.replace(/^0+/, '') : t;
+const comEans = eans => eans.map(e => `${e} ${e.replace(/^0+/, '')}`).join(' ');
+// procura um EAN tal como veio e, se não houver, com mais ou menos zeros à esquerda
+function acharEan(ean) {
+  const base = ean.replace(/^0+/, '');
+  for (let n = base.length; n <= 14; n++) {
+    const r = q.porEan.get(base.padStart(n, '0'));
+    if (r) return r;
+  }
+  return q.porEan.get(ean);
+}
 const produtoFora = p => p && { plu: p.plu, nome: p.nome, foto: !!p.foto, categoria_id: p.categoria_id ?? null,
   foto_v: p.foto ? Date.parse(p.foto_em) || null : null };
 
@@ -248,12 +261,12 @@ function dataOk(s) {
 
 app.get('/api/ean/:ean', autenticado, (req, res) => {
   if (!eanOk(req.params.ean)) return res.status(400).json({ erro: 'ean_invalido' });
-  res.json({ ean: req.params.ean, produto: produtoFora(q.porEan.get(req.params.ean)) || null });
+  res.json({ ean: req.params.ean, produto: produtoFora(acharEan(req.params.ean)) || null });
 });
 
 // procura para ligar um código novo a um produto que já veio nos relatórios
 app.get('/api/produtos', autenticado, (req, res) => {
-  const termos = normal(req.query.q).split(/\s+/).filter(Boolean);
+  const termos = normal(req.query.q).split(/\s+/).filter(Boolean).map(semZeros);
   if (!termos.length) return res.json({ produtos: [] });
   const achados = q.todosProdutos.all()
     .filter(p => { const alvo = normal(`${p.nome} ${p.plu}`); return termos.every(t => alvo.includes(t)); })
@@ -291,8 +304,8 @@ app.post('/api/lotes/manual', autenticado, express.json({ limit: '4kb' }), (req,
     while (!plu || (!pluReal && !ean && q.umProduto.get(plu))) plu = 'M' + crypto.randomBytes(5).toString('hex');
     if (!q.umProduto.get(plu)) q.produto.run(plu, nome);
     produto = q.umProduto.get(plu);
-  } else if (ean && q.porEan.get(ean)) {
-    produto = q.umProduto.get(q.porEan.get(ean).plu);
+  } else if (ean && acharEan(ean)) {
+    produto = q.umProduto.get(acharEan(ean).plu);
   } else return res.status(400).json({ erro: 'sem_produto' });
 
   // categoria: a escolhida passa a ser a do produto; sem escolha, o produto tem de já ter uma
@@ -325,10 +338,10 @@ app.get('/api/catalogo', autenticado, (req, res) => {
     todos: () => true, sem_foto: p => !p.foto, sem_ean: p => !p.eans.length,
     sem_cat: p => p.categoria_id == null, manuais: p => p.manual };
   const contagem = Object.fromEntries(Object.entries(filtros).map(([k, f]) => [k, todos.filter(f).length]));
-  const termos = normal(req.query.q).split(/\s+/).filter(Boolean);
+  const termos = normal(req.query.q).split(/\s+/).filter(Boolean).map(semZeros);
   const f = filtros[req.query.f] || filtros.todos;
   const lista = todos.filter(f)
-    .filter(p => termos.every(t => normal(`${p.nome} ${p.plu} ${p.eans.join(' ')}`).includes(t)));
+    .filter(p => termos.every(t => normal(`${p.nome} ${p.plu} ${comEans(p.eans)}`).includes(t)));
   res.json({ contagem, total: lista.length, produtos: lista.slice(0, 300) });
 });
 

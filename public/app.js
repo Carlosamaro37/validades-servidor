@@ -113,7 +113,8 @@ const ORDEM = ['vencidos', 'hoje', 'sem7', 'sem30', 'depois', 'semdata'];
 
 const normCar = c => c.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const norm = s => [...String(s ?? '')].map(normCar).join('');
-const termos = () => norm(busca).split(/\s+/).filter(Boolean);
+// um código de barras pode chegar com ou sem zeros à esquerda (UPC-12 / EAN-13): compara-se sem eles
+const termos = () => norm(busca).split(/\s+/).filter(Boolean).map(x => /^\d{8,14}$/.test(x) ? x.replace(/^0+/, '') : x);
 
 function realce(s) {
   const cs = [...String(s ?? '')], t = termos();
@@ -475,7 +476,8 @@ function visiveis() {
   return lotesDaAba().filter(i => {
     if (filtro !== 'todos' && grupo(i) !== filtro) return false;
     if (!t.length) return true;
-    const alvo = norm(`${i.produto} ${i.plu || ''} ${i.lote || ''} ${i.albaran || ''}`);
+    const eans = (i.eans || []).map(e => `${e} ${e.replace(/^0+/, '')}`).join(' ');
+    const alvo = norm(`${i.produto} ${i.plu || ''} ${i.lote || ''} ${i.albaran || ''} ${eans}`);
     return t.every(x => alvo.includes(x));
   });
 }
