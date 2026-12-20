@@ -1,0 +1,165 @@
+# Controlo de Validades — servidor
+
+Aplicação alojada no seu VPS. Lê os relatórios em PDF da app de conferência,
+guarda os lotes numa base de dados, deixa anexar uma foto a cada produto e
+marcar o que já foi vendido.
+
+Ao contrário da versão local, os dados não vivem no telemóvel: pode abrir de
+qualquer aparelho, não se perdem se o telefone desaparecer, e a cópia de
+segurança é um ficheiro só.
+
+## Como funciona
+
+```
+Albarán do fornecedor (PDF)
+        ↓   app de conferência
+Relatório de conferência (PDF)
+        ↓   esta app, no telemóvel: lê o PDF e envia as linhas
+API  →  SQLite + pasta de fotos, no VPS
+```
+
+O PDF é lido **no telemóvel** e o que sobe para o servidor são as linhas já em
+JSON. Assim o servidor fica simples e o leitor é o mesmo que já estava testado.
+
+## Pôr a andar
+
+```bash
+cp .env.example .env
+openssl rand -hex 32          # põe o resultado em SEGREDO
+nano .env                     # escolhe a SENHA
+docker compose up -d --build
+```
+
+No `docker-compose.yml` troque o domínio e confirme o nome do seu resolvedor
+de certificados — no `pages.yml` deste projeto está `letsencrypt`, mas no seu
+SetupOrion pode chamar-se outra coisa. Confirme também que a rede externa se
+chama mesmo `traefik`:
+
+```bash
+docker network ls | grep traefik
+```
+
+Depois abra o endereço no telemóvel e instale no ecrã principal, como fez com
+as outras.
+
+## A autenticação
+
+Uma palavra-passe só, igual para quem entrar, guardada em `SENHA`. Ao entrar
+recebe um cookie assinado que dura 60 dias — não tem de escrever a palavra-passe
+todos os dias.
+
+É proporcional a uma app usada por uma ou duas pessoas. **Se um dia a quiser
+partilhar com colegas**, vale a pena passar a contas separadas, porque assim
+não sabe quem marcou o quê, e mudar a palavra-passe obriga toda a gente a
+entrar outra vez. A tabela `lotes` já tem onde guardar isso: basta acrescentar
+uma coluna `vendido_por`.
+
+A comparação da palavra-passe usa `crypto.timingSafeEqual`, e os ficheiros da
+interface são públicos — só a API é que pede sessão. Não há nada de sensível
+no HTML nem no JavaScript.
+
+## A base de dados
+
+Três tabelas em SQLite, no volume `validades-dados`:
+
+| Tabela | O que guarda |
+|---|---|
+| `produtos` | um por PLU: nome e foto. A foto é do produto, não do lote |
+| `lotes` | cada linha de cada albarán: validade, caixas, unidades, estado |
+| `relatorios` | que relatórios já importou |
+
+Em SQLite os `NULL` não colidem em restrições `UNIQUE`, por isso os lotes têm
+uma coluna `chave` explícita (`albarán|PLU|lote`, com `''` no que faltar). Sem
+isso, os produtos que vêm sem lote duplicariam a cada importação.
+
+## Vendido não apaga
+
+O botão **Vendido** não elimina a linha: escreve a data em `vendido_em` e o
+produto sai da lista. É o mesmo para si, mas guarda o histórico — e o histórico
+responde a uma pergunta que vale dinheiro: **que produtos chegam habitualmente
+ao fim do prazo sem sair?**
+
+Já há duas coisas prontas para isso:
+
+- `GET /api/lotes?vendidos=1` — os últimos 300 vendidos, com a data
+- `GET /api/caducados` — produtos que estão na lista com a validade já passada,
+  agrupados e ordenados pelos que mais se repetem
+
+Nenhuma delas tem ecrã ainda. Quando tiver uns meses de dados, vale a pena
+fazer-lhes um.
+
+## A foto é do produto, não do lote
+
+A foto fica ligada ao PLU. Tira-a uma vez e aparece em todas as entregas
+seguintes do mesmo artigo, sem repetir o trabalho. Se quiser também fotografar
+um lote específico (uma caixa danificada, por exemplo, para enviar ao
+fornecedor), é preciso acrescentar uma coluna `foto` à tabela `lotes`.
+
+A imagem é reduzida no telemóvel antes de subir — 1000 px no lado maior, JPEG a
+75%. Uma foto de telemóvel de 4 MB fica em 50-150 KB. Mil produtos fotografados
+ocupam à volta de 100 MB.
+
+## Cópias de segurança
+
+```bash
+docker compose exec validades node backup.js /dados/copias
+```
+
+Escreve a base de dados e as fotos numa pasta com a data. Usa a API de cópia do
+SQLite, por isso é seguro com a app a correr — não é o mesmo que copiar o
+ficheiro `.db` à mão, que com o WAL ligado pode sair inconsistente.
+
+Para automatizar, uma linha no cron do VPS, ou um fluxo no n8n que corra o
+comando e empurre a pasta para o Nextcloud:
+
+```
+0 3 * * * cd /caminho/para/validades && docker compose exec -T validades node backup.js /dados/copias
+```
+
+Vale a pena apagar as cópias com mais de um mês, senão o volume cresce sem fim.
+
+## Sem rede
+
+Com os dados no servidor, a app precisa de ligação. A interface abre sem rede
+(fica em cache), mas a lista não carrega e marcar um produto como vendido
+falha, com um aviso e um botão para tentar de novo — a marcação é desfeita no
+ecrã para não lhe dar a ideia errada de que ficou guardada.
+
+Na prática incomoda pouco: esta app usa-se a andar pela loja, não no cais de
+receção, que é onde o wifi costuma ser mau. A app de conferência, essa, continua
+a funcionar inteiramente offline.
+
+Se vier a ser um problema, o caminho é uma fila de escrita local — guardar as
+marcações por enviar e sincronizá-las quando a rede voltar.
+
+## A API
+
+Tudo abaixo de `/api/` pede sessão, menos `login` e `sessao`.
+
+| Método | Caminho | Faz |
+|---|---|---|
+| POST | `/api/login` | `{senha}` → cookie de sessão |
+| POST | `/api/logout` | termina a sessão |
+| GET | `/api/sessao` | `{autenticado}` |
+| GET | `/api/lotes` | lotes por vender, ordenados pela validade |
+| GET | `/api/lotes?vendidos=1` | os últimos 300 vendidos |
+| POST | `/api/lotes/:id/vendido` | marca como vendido |
+| POST | `/api/lotes/:id/repor` | desfaz |
+| POST | `/api/importar` | `{albaran, proveedor, fecha, itens[]}` |
+| GET | `/api/relatorios` | relatórios importados, com contagens |
+| DELETE | `/api/relatorios/:albaran` | apaga o relatório e os seus lotes |
+| PUT | `/api/produtos/:plu/foto` | corpo = JPEG ou WebP |
+| GET | `/api/produtos/:plu/foto` | devolve a imagem |
+| DELETE | `/api/produtos/:plu/foto` | apaga a foto |
+| GET | `/api/caducados` | produtos que caducam sem sair |
+
+O `:plu` é validado contra `^[A-Za-z0-9_-]{1,32}$` antes de tocar no disco, para
+que não se possa escrever fora da pasta das fotos.
+
+## Passar a importação para o servidor
+
+Hoje o PDF é lido no telemóvel. Se um dia quiser mandar os relatórios por email
+ou deixá-los numa pasta do Nextcloud, o leitor pode mudar-se para o servidor: o
+código em `public/app.js` (secção 1) corre tal e qual em Node, só é preciso o
+pacote `pdfjs-dist` e um endpoint que receba o ficheiro. A base de dados e o
+resto não mudam.

@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="es-ES">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Control de Caducidades</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#b45309">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#14181f;--mut:#5d6775;--line:#dfe3e9;--brand:#b45309;--ok:#15803d;--warn:#b45309;--warn-bg:#fdf2e3;--bad:#b91c1c;--bad-bg:#fdeaea;--r:14px;--sat:env(safe-area-inset-top);--sab:env(safe-area-inset-bottom)}
+@media(prefers-color-scheme:dark){:root{--bg:#10141a;--card:#181e26;--ink:#eef2f6;--mut:#9aa6b4;--line:#2a323d;--brand:#fbbf24;--ok:#4ade80;--warn:#fbbf24;--warn-bg:#2a2111;--bad:#f87171;--bad-bg:#2b1517}}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+.hide{display:none!important}
+.btn{display:inline-block;background:var(--brand);color:#fff;border-radius:10px;padding:14px 20px;font-weight:600;font-size:16px}
+@media(prefers-color-scheme:dark){.btn{color:#2a1b02}}
+.btn.sec{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.btn.full{display:block;width:100%;text-align:center}
+.btn:disabled{opacity:.45}
+.empty{color:var(--mut);font-size:14px;text-align:center;padding:26px 10px;line-height:1.6}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#entrar{position:fixed;inset:0;z-index:60;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px}
+#entrar form{width:100%;max-width:340px;text-align:center}
+#entrar h2{font-size:19px;margin:0 0 6px}
+#entrar p{color:var(--mut);font-size:14px;margin:0 0 20px}
+#entrar input{width:100%;background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:14px;font-size:16px;margin-bottom:10px;text-align:center}
+#entrar .msg{color:var(--bad);font-size:14px;font-weight:600;min-height:21px;margin-top:10px}
+</style>
+<div id="entrar" class="hide">
+  <form id="formLogin">
+    <h2 data-i18n="loginTitle"></h2>
+    <p data-i18n="loginHint"></p>
+    <input type="password" id="senha" autocomplete="current-password" data-i18n-ph="loginPh">
+    <button class="btn full" type="submit" data-i18n="loginBtn"></button>
+    <div class="msg" id="loginMsg"></div>
+  </form>
+</div>
+
+<style>
+#bar{position:sticky;top:0;z-index:30;background:var(--brand);color:#fff;padding:calc(var(--sat) + 12px) 16px 12px;display:flex;align-items:center;gap:10px}
+@media(prefers-color-scheme:dark){#bar{background:#0d1117;border-bottom:1px solid var(--line);color:var(--ink)}}
+#bar h1{margin:0;font-size:17px;font-weight:650;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#bar button,#bar select{color:inherit;font-size:13px;padding:6px;border-radius:8px}
+#lang{font-weight:650;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);padding:5px 6px}
+#lang option{color:#14181f;background:#fff}
+@media(prefers-color-scheme:dark){#lang{background:var(--card);border-color:var(--line)}}
+.wrap{max-width:720px;margin:0 auto;padding:14px 14px calc(var(--sab) + 90px)}
+#aviso{background:var(--bad-bg);color:var(--bad);border-radius:12px;padding:11px 14px;font-size:14px;font-weight:600;margin-bottom:12px;display:flex;gap:10px;align-items:center}
+#aviso button{margin-left:auto;text-decoration:underline;font-weight:700}
+</style>
+<header id="bar">
+  <button id="back" class="hide" data-i18n-aria="backAria">‹</button>
+  <h1 id="title">Control de Caducidades</h1>
+  <select id="lang" data-i18n-aria="langAria"><option value="es">ES</option><option value="pt">PT</option></select>
+  <button id="sair" data-i18n="logout"></button>
+</header>
+
+<style>
+.tiles{display:flex;gap:7px;margin-bottom:12px}
+.tiles button{flex:1;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 4px;text-align:center}
+.tiles button[aria-pressed=true]{border-color:var(--brand);border-width:2px;padding:9px 3px}
+.tiles b{display:block;font-size:22px;line-height:1.1;font-variant-numeric:tabular-nums}
+.tiles small{font-size:10.5px;color:var(--mut);text-transform:uppercase;letter-spacing:.03em}
+.tiles .v b,.tiles .h b{color:var(--bad)}
+.tiles .s b{color:var(--warn)}
+.search{position:relative;margin-bottom:10px}
+.search svg{position:absolute;left:12px;top:50%;width:19px;height:19px;transform:translateY(-50%);fill:none;stroke:var(--mut);stroke-width:2.2;stroke-linecap:round;pointer-events:none}
+.search input{width:100%;background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:12px 44px 12px 40px;font-size:16px;-webkit-appearance:none;appearance:none}
+.search input:focus{outline:none;border-color:var(--brand)}
+.search input::-webkit-search-cancel-button{display:none}
+.search>button{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:36px;height:36px;border-radius:9px;color:var(--mut);font-size:15px}
+.grouphead{display:flex;align-items:baseline;gap:8px;margin:18px 0 8px;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+.grouphead span{font-weight:600;color:var(--mut);letter-spacing:0;text-transform:none;font-size:12.5px}
+.g-vencidos,.g-hoje{color:var(--bad)}.g-sem7{color:var(--warn)}.g-sem30{color:var(--ink)}.g-depois,.g-semdata{color:var(--mut)}
+.it{display:flex;gap:11px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-left:5px solid var(--line);border-radius:12px;padding:11px 12px;margin-bottom:7px}
+.it.vencidos{border-left-color:var(--bad);background:var(--bad-bg)}
+.it.hoje{border-left-color:var(--bad)}
+.it.sem7{border-left-color:var(--warn);background:var(--warn-bg)}
+.it.sem30{border-left-color:var(--warn)}
+.foto{flex:0 0 auto;width:54px;height:54px;border-radius:10px;border:1px solid var(--line);background:var(--bg) center/cover no-repeat;display:flex;align-items:center;justify-content:center;padding:0;overflow:hidden}
+.foto svg{width:20px;height:20px;fill:none;stroke:var(--mut);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.foto.tem svg{display:none}
+.it .mid{flex:1;min-width:0}
+.it h3{margin:0 0 2px;font-size:15px;font-weight:620;line-height:1.3}
+.it .meta{color:var(--mut);font-size:12px}
+.it .when{font-size:13px;font-weight:700;margin-top:3px}
+.it.vencidos .when,.it.hoje .when{color:var(--bad)}
+.it.sem7 .when,.it.sem30 .when{color:var(--warn)}
+.it .right{flex:0 0 auto;text-align:right}
+.it .date{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.it .qty{font-size:12px;color:var(--mut);margin-top:2px;white-space:nowrap}
+.it .out{margin-top:7px;border:1px solid var(--line);background:var(--bg);border-radius:9px;padding:7px 11px;font-size:13px;font-weight:600}
+mark{background:#fde68a;color:#3b2a00;border-radius:3px;padding:0 1px}
+@media(prefers-color-scheme:dark){mark{background:#854d0e;color:#fff7e0}}
+#fab{position:sticky;bottom:0;margin:0 -14px;padding:14px;background:linear-gradient(transparent,var(--bg) 30%)}
+#toast{position:sticky;bottom:78px;z-index:25;margin:0 0 -46px;display:flex;align-items:center;gap:12px;background:var(--ink);color:var(--bg);border-radius:12px;padding:12px 14px;font-size:14px}
+#toast button{color:var(--bg);font-weight:700;text-decoration:underline;margin-left:auto}
+</style>
+<main id="lista" class="wrap hide">
+  <div id="aviso" class="hide"><span id="avisoMsg"></span><button id="retentar" data-i18n="retry"></button></div>
+  <div class="tiles">
+    <button class="v" data-f="vencidos"><b id="tV">0</b><small data-i18n="gVenc"></small></button>
+    <button class="h" data-f="hoje"><b id="tH">0</b><small data-i18n="gHoje"></small></button>
+    <button class="s" data-f="sem7"><b id="tS">0</b><small data-i18n="t7"></small></button>
+    <button data-f="todos" aria-pressed="true"><b id="tT">0</b><small data-i18n="tAll"></small></button>
+  </div>
+  <div class="search">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+    <input type="search" id="q" data-i18n-ph="searchPh" autocomplete="off" spellcheck="false" enterkeyhint="search" data-i18n-aria="searchAria">
+    <button id="qx" class="hide" data-i18n-aria="clearAria">✕</button>
+  </div>
+  <div id="rows"></div>
+  <div id="toast" class="hide"><span id="toastMsg"></span><button id="undo" data-i18n="undo"></button></div>
+  <div id="fab"><button class="btn full" id="imp" data-i18n="importBtn"></button></div>
+</main>
+
+<style>
+#importar .drop{background:var(--card);border:2px dashed var(--line);border-radius:var(--r);padding:28px 18px;text-align:center}
+#importar .drop.over{border-color:var(--brand);background:var(--warn-bg)}
+#importar .drop p{margin:10px 0 18px;color:var(--mut);font-size:14px;line-height:1.6}
+#res,#err{margin-top:14px;border-radius:12px;padding:14px;font-size:14px}
+#res{background:var(--card);border:1px solid var(--line)}
+#res h3{margin:0 0 8px;font-size:15px}
+#res div{color:var(--mut);margin-bottom:3px}
+#err{background:var(--bad-bg);color:var(--bad)}
+h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:24px 0 10px}
+.src{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 13px;margin-bottom:7px;font-size:14px}
+.src small{display:block;color:var(--mut);font-size:12.5px}
+.src button{margin-left:auto;color:var(--bad);font-size:13px;font-weight:600;padding:6px}
+</style>
+<main id="importar" class="wrap hide">
+  <div class="drop" id="drop">
+    <strong style="font-size:17px" data-i18n="importTitle"></strong>
+    <p data-i18n-html="importHint"></p>
+    <button class="btn" id="pick" data-i18n="pickBtn"></button>
+    <input type="file" id="file" accept="application/pdf,.pdf,application/json,.json" multiple hidden>
+  </div>
+  <div id="err" class="hide"></div>
+  <div id="res" class="hide"></div>
+  <h2 class="sec" data-i18n="srcTitle"></h2>
+  <div id="srcs"></div>
+</main>
+
+<input type="file" id="camara" accept="image/*" capture="environment" hidden>
+
+<script src="vendor/pdf.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

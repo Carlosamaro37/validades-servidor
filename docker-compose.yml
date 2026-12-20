@@ -1,0 +1,22 @@
+services:
+  validades:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - validades-dados:/dados          # base de dados + fotos
+    networks: [traefik]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=traefik
+      - traefik.http.routers.validades.rule=Host(`validades.gabrieldevmkt.com`)
+      - traefik.http.routers.validades.entrypoints=websecure
+      - traefik.http.routers.validades.tls.certresolver=letsencrypt
+      - traefik.http.services.validades.loadbalancer.server.port=3000
+
+volumes:
+  validades-dados:
+
+networks:
+  traefik:
+    external: true

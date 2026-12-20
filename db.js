@@ -1,0 +1,129 @@
+/* Esquema e acesso à base de dados (SQLite).
+   Um ficheiro .db + a pasta das fotos é tudo o que há para copiar. */
+
+const Database = require('better-sqlite3');
+const fs = require('fs');
+const path = require('path');
+
+const DIR = process.env.DATA_DIR || path.join(__dirname, 'dados');
+const FOTOS = path.join(DIR, 'fotos');
+fs.mkdirSync(FOTOS, { recursive: true });
+
+const db = new Database(path.join(DIR, 'validades.db'));
+db.pragma('journal_mode = WAL');
+db.pragma('foreign_keys = ON');
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS produtos (
+  plu        TEXT PRIMARY KEY,
+  nome       TEXT NOT NULL,
+  foto       TEXT,                       -- nome do ficheiro em dados/fotos
+  foto_em    TEXT
+);
+
+CREATE TABLE IF NOT EXISTS relatorios (
+  albaran     TEXT PRIMARY KEY,
+  proveedor   TEXT,
+  fecha       TEXT,
+  ficheiro    TEXT,
+  importado_em TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS lotes (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  chave        TEXT NOT NULL UNIQUE,     -- albaran|plu|lote, com '' no que faltar:
+                                         -- em SQLite os NULL não colidem em UNIQUE
+  plu          TEXT,
+  produto      TEXT NOT NULL,
+  lote         TEXT,
+  albaran      TEXT,
+  caducidad    TEXT,                     -- DD/MM/AAAA, ou NULL se o produto não tem
+  cajas        TEXT,
+  unidades     TEXT,
+  estado       TEXT DEFAULT 'ok',        -- ok | incidencia
+  importado_em TEXT NOT NULL,
+  vendido_em   TEXT                      -- preenchido = já saiu da prateleira
+);
+
+CREATE INDEX IF NOT EXISTS i_lotes_abertos ON lotes (vendido_em, caducidad);
+CREATE INDEX IF NOT EXISTS i_lotes_plu     ON lotes (plu);
+`);
+
+/* ── ordenação por validade ──────────────────────────────────────────────
+   As datas estão em DD/MM/AAAA para serem lidas tal como vêm no albarán.
+   Para ordenar e comparar converte-se para AAAA-MM-DD em SQL; os produtos
+   sem validade ficam no fim.                                             */
+const ISO = `CASE WHEN caducidad LIKE '__/__/____'
+  THEN substr(caducidad,7,4)||'-'||substr(caducidad,4,2)||'-'||substr(caducidad,1,2) END`;
+
+const SEL = `SELECT l.*, ${ISO} AS iso, p.foto AS foto
+             FROM lotes l LEFT JOIN produtos p ON p.plu = l.plu`;
+
+const q = {
+  abertos:   db.prepare(`${SEL} WHERE l.vendido_em IS NULL ORDER BY iso IS NULL, iso, l.produto`),
+  vendidos:  db.prepare(`${SEL} WHERE l.vendido_em IS NOT NULL ORDER BY l.vendido_em DESC LIMIT 300`),
+  porId:     db.prepare(`${SEL} WHERE l.id = ?`),
+
+  existeLote: db.prepare(`SELECT id FROM lotes WHERE chave = ?`),
+  inserirLote: db.prepare(`INSERT INTO lotes
+    (chave, plu, produto, lote, albaran, caducidad, cajas, unidades, estado, importado_em)
+    VALUES (@chave, @plu, @produto, @lote, @albaran, @caducidad, @cajas, @unidades, @estado, @importado_em)
+    ON CONFLICT (chave) DO UPDATE SET
+      produto = excluded.produto, caducidad = excluded.caducidad,
+      cajas = excluded.cajas, unidades = excluded.unidades, estado = excluded.estado`),
+
+  produto: db.prepare(`INSERT INTO produtos (plu, nome) VALUES (?, ?)
+    ON CONFLICT (plu) DO UPDATE SET nome = excluded.nome`),
+  porFoto: db.prepare(`UPDATE produtos SET foto = ?, foto_em = ? WHERE plu = ?`),
+  umProduto: db.prepare(`SELECT * FROM produtos WHERE plu = ?`),
+
+  vender:  db.prepare(`UPDATE lotes SET vendido_em = ? WHERE id = ? AND vendido_em IS NULL`),
+  repor:   db.prepare(`UPDATE lotes SET vendido_em = NULL WHERE id = ?`),
+
+  relatorio: db.prepare(`INSERT INTO relatorios (albaran, proveedor, fecha, ficheiro, importado_em)
+    VALUES (@albaran, @proveedor, @fecha, @ficheiro, @importado_em)
+    ON CONFLICT (albaran) DO UPDATE SET
+      proveedor = excluded.proveedor, fecha = excluded.fecha, importado_em = excluded.importado_em`),
+  relatorios: db.prepare(`SELECT r.*,
+      (SELECT COUNT(*) FROM lotes l WHERE l.albaran = r.albaran) AS n,
+      (SELECT COUNT(*) FROM lotes l WHERE l.albaran = r.albaran AND l.vendido_em IS NULL) AS abertos
+    FROM relatorios r ORDER BY r.importado_em DESC`),
+  apagarLotes: db.prepare(`DELETE FROM lotes WHERE albaran = ?`),
+  apagarRel:   db.prepare(`DELETE FROM relatorios WHERE albaran = ?`),
+
+  /* produtos que costumam chegar ao fim do prazo sem sair: a marcação de
+     venda é o que permite responder a isto mais tarde */
+  caducados: db.prepare(`SELECT produto, plu, COUNT(*) AS n FROM lotes
+    WHERE vendido_em IS NULL AND ${ISO} < date('now') GROUP BY plu ORDER BY n DESC LIMIT 50`)
+};
+
+/** Guarda um relatório inteiro numa só transação. */
+const importar = db.transaction((cab, itens, ficheiro) => {
+  const agora = new Date().toISOString();
+  let novos = 0, atualizados = 0;
+  for (const it of itens) {
+    const linha = {
+      plu: it.plu || null, produto: it.produto, lote: it.lote || null,
+      albaran: cab.albaran || null, caducidad: it.caducidad || null,
+      cajas: it.cajas == null ? null : String(it.cajas),
+      unidades: it.unidades == null ? null : String(it.unidades),
+      estado: it.estado === 'incidencia' ? 'incidencia' : 'ok',
+      importado_em: agora
+    };
+    linha.chave = [linha.albaran || '', linha.plu || '', linha.lote || ''].join('|');
+    if (q.existeLote.get(linha.chave)) atualizados++; else novos++;
+    q.inserirLote.run(linha);
+    if (linha.plu) q.produto.run(linha.plu, linha.produto);
+  }
+  q.relatorio.run({ albaran: cab.albaran || null, proveedor: cab.proveedor || null,
+                    fecha: cab.fecha || null, ficheiro: ficheiro || null, importado_em: agora });
+  return { novos, atualizados };
+});
+
+const apagarRelatorio = db.transaction(albaran => {
+  const n = q.apagarLotes.run(albaran).changes;
+  q.apagarRel.run(albaran);
+  return n;
+});
+
+module.exports = { db, q, importar, apagarRelatorio, DIR, FOTOS };

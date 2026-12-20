@@ -1,0 +1,490 @@
+/* Controlo de Validades — lê os relatórios gerados pela app de conferência
+   e junta tudo numa lista ordenada pela data mais próxima de vencer.
+   Tudo corre no telemóvel. Nenhum dado sai do aparelho. */
+
+/* ───────────────────────── 1. Leitor do relatório ────────────────────────
+   O PDF é gerado pela app de conferência, por isso as colunas estão sempre
+   nos mesmos sítios. Medidas em pontos (a app de conferência desenha em mm).
+   Dentro da coluna do produto, o tamanho da letra distingue as três linhas:
+   9,5 = nome do produto · 7,5 = PLU e lote · 8,5 = avisos e incidências.   */
+
+const COL = { num: [38, 62], prod: [62, 300], cad: [295, 340],
+              cx: [370, 402], un: [402, 448], est: [448, 560] };
+const em = (x, [a, b]) => x >= a && x < b;
+const TAM = { nome: 9.2, plu: 8.0, aviso: 8.8 };          // limiares, não valores exactos
+
+function linhasDaPagina(items) {
+  const m = new Map();
+  for (const it of items) {
+    if (!it.str || !it.str.trim()) continue;
+    const y = Math.round(it.transform[5]);
+    if (!m.has(y)) m.set(y, []);
+    m.get(y).push({ x: it.transform[4], t: it.transform[0], s: it.str.trim() });
+  }
+  return [...m.entries()].sort((a, b) => b[0] - a[0]).map(([, r]) => r.sort((a, b) => a.x - b.x));
+}
+
+/** Junta pedaços encostados (o kerning do PDF parte palavras). */
+function texto(parts) {
+  return parts.map(p => p.s).join(' ').replace(/\s+/g, ' ').trim();
+}
+
+async function lerRelatorio(ficheiro) {
+  const buf = await ficheiro.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
+  const cab = {}, itens = [];
+
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const pagina = await pdf.getPage(p);
+    const linhas = linhasDaPagina((await pagina.getTextContent()).items);
+    const plano = linhas.map(texto).join('\n');
+
+    if (!cab.albaran)   { const m = plano.match(/Albar[áa]n:\s*(\S+)/i);                    if (m) cab.albaran   = m[1]; }
+    if (!cab.proveedor) { const m = plano.match(/(?:Proveedor|Fornecedor):\s*(.+)/i);       if (m) cab.proveedor = m[1].trim(); }
+    if (!cab.fecha)     { const m = plano.match(/(?:Fecha del albar[áa]n|Data do albar[áa]n):\s*(\d{2}\/\d{2}\/\d{4})/i); if (m) cab.fecha = m[1]; }
+
+    for (const linha of linhas) {
+      const n = linha.find(r => em(r.x, COL.num) && /^\d+$/.test(r.s));
+      const nome = linha.filter(r => em(r.x, COL.prod) && r.t >= TAM.nome);
+
+      if (n && nome.length) {                                   // linha principal de produto
+        const val = linha.find(r => em(r.x, COL.cad));
+        const cx  = linha.find(r => em(r.x, COL.cx));
+        const un  = linha.find(r => em(r.x, COL.un));
+        const est = linha.filter(r => em(r.x, COL.est));
+        itens.push({
+          produto: texto(nome),
+          caducidad: /^\d{2}\/\d{2}\/\d{4}$/.test(val?.s || '') ? val.s : null,
+          cajas: cx ? cx.s : null,
+          unidades: un ? un.s : null,
+          estado: /INCID/i.test(texto(est)) ? 'incidencia' : 'ok',
+          plu: null, lote: null
+        });
+        continue;
+      }
+
+      const ult = itens[itens.length - 1];
+      if (!ult) continue;
+      for (const r of linha) {
+        if (!em(r.x, COL.prod)) continue;
+        if (r.t >= TAM.nome) ult.produto = (ult.produto + ' ' + r.s).replace(/\s+/g, ' ').trim();
+        else if (r.t < TAM.plu) {                               // PLU 7264 · Lote 784858
+          const m = r.s.match(/PLU\s+(\S+)(?:\s*·\s*(?:Lote|Lot)\s+(\S+))?/i);
+          if (m) { ult.plu = m[1]; ult.lote = m[2] || null; }
+        }
+      }
+    }
+  }
+  if (!itens.length) throw new Error('SEM_LINHAS');
+  return { ...cab, itens };
+}
+
+/** Aceita também um .json, para quando a app de conferência passar a exportar dados. */
+function lerJSON(txt) {
+  const d = JSON.parse(txt);
+  const src = d.itens || d.lineas || (Array.isArray(d) ? d : null);
+  if (!src) throw new Error('SEM_LINHAS');
+  return {
+    albaran: d.albaran || null, proveedor: d.proveedor || null, fecha: d.fecha || null,
+    itens: src.map(l => ({
+      produto: l.produto || l.producto || '', plu: l.plu || null, lote: l.lote || null,
+      caducidad: l.realCaducidad || l.caducidad || null,
+      cajas: l.realCajas ?? l.cajas ?? null, unidades: l.realCantidad ?? l.cantidad ?? null,
+      estado: l.estado === 'incidencia' ? 'incidencia' : 'ok'
+    }))
+  };
+}
+
+const paraISO = d => { const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(d || ''); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; };
+
+/** Dias até caducar: negativo já passou, null sem data. */
+function dias(it) {
+  const iso = paraISO(it.caducidad);
+  if (!iso) return null;
+  const [a, m, d] = iso.split('-').map(Number), h = new Date();
+  return Math.round((Date.UTC(a, m - 1, d) - Date.UTC(h.getFullYear(), h.getMonth(), h.getDate())) / 864e5);
+}
+function grupo(it) {
+  const n = dias(it);
+  return n == null ? 'semdata' : n < 0 ? 'vencidos' : n === 0 ? 'hoje'
+       : n <= 7 ? 'sem7' : n <= 30 ? 'sem30' : 'depois';
+}
+const ORDEM = ['vencidos', 'hoje', 'sem7', 'sem30', 'depois', 'semdata'];
+
+const normCar = c => c.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const norm = s => [...String(s ?? '')].map(normCar).join('');
+const termos = () => norm(busca).split(/\s+/).filter(Boolean);
+
+function realce(s) {
+  const cs = [...String(s ?? '')], t = termos();
+  if (!t.length) return esc(cs.join(''));
+  const ns = cs.map(normCar);
+  if (ns.some(c => c.length !== 1)) return esc(cs.join(''));
+  const n = ns.join(''), marc = new Array(cs.length).fill(false);
+  for (const x of t) for (let p = n.indexOf(x); p >= 0; p = n.indexOf(x, p + 1))
+    for (let k = p; k < p + x.length; k++) marc[k] = true;
+  let out = '';
+  cs.forEach((c, k) => { if (marc[k] && !marc[k - 1]) out += '<mark>'; out += esc(c); if (marc[k] && !marc[k + 1]) out += '</mark>'; });
+  return out;
+}
+
+/* ───────────────────────── 2. Idiomas ──────────────────────────────────── */
+
+const I18N = {
+  es: { locale: 'es-ES', appTitle: 'Control de Caducidades', backAria: 'Volver', langAria: 'Idioma',
+    loginTitle: 'Control de Caducidades', loginHint: 'Introduce la contraseña para entrar.',
+    loginPh: 'Contraseña', loginBtn: 'Entrar', loginErr: 'Contraseña incorrecta.',
+    logout: 'Salir',
+    offline: 'Sin conexión con el servidor.', retry: 'Reintentar',
+    gVenc: 'Vencidos', gHoje: 'Hoy', t7: '7 días', tAll: 'Total',
+    searchPh: 'Buscar producto, PLU o lote', searchAria: 'Buscar producto', clearAria: 'Borrar búsqueda',
+    importBtn: '+ Importar informe', importTitle: 'Importar informe',
+    importHint: 'Elige el informe PDF que generó la app de revisión.<br>Puedes seleccionar varios a la vez.',
+    pickBtn: 'Abrir archivo', reading: 'Leyendo…', sending: 'Guardando…',
+    srcTitle: 'Informes importados', noSrc: 'Todavía no has importado ningún informe.',
+    srcLine: (n, ab, f) => `${n === 1 ? '1 producto' : n + ' productos'} · ${ab} en tienda${f ? ' · ' + f : ''}`,
+    remove: 'Quitar', confirmRemove: a => `¿Quitar el albarán ${a} y todos sus productos?`,
+    vazio: 'Aún no hay productos.<br>Importa un informe para empezar.',
+    semResultado: q => `Ningún producto encontrado para “${q}”.`, semFiltro: 'Nada en este filtro.',
+    gTit: { vencidos: 'Vencidos', hoje: 'Caducan hoy', sem7: 'Esta semana', sem30: 'Este mes',
+            depois: 'Más adelante', semdata: 'Sin caducidad' },
+    quando: n => n < 0 ? (n === -1 ? 'Venció hace 1 día' : `Venció hace ${-n} días`)
+      : n === 0 ? 'Caduca hoy' : n === 1 ? 'Queda 1 día' : `Quedan ${n} días`,
+    noExp: 'Sin caducidad', out: 'Vendido', outDone: p => `“${p}” marcado como vendido`, undo: 'Deshacer',
+    qty: (cx, un) => [cx && `${cx} cj`, un && `${un} ud`].filter(Boolean).join(' · '),
+    alb: 'Albarán', lot: 'Lote', fotoAria: p => `Foto de ${p}`,
+    resTitle: 'Informe importado', resNew: n => `${n} productos nuevos`, resUpd: n => `${n} actualizados`,
+    resAlb: a => `Albarán ${a}`,
+    errLines: 'No se ha reconocido ningún producto en este archivo. ¿Es un informe de la app de revisión?',
+    errRead: 'No se ha podido leer el archivo.', errNet: 'No se ha podido guardar en el servidor.',
+    errFoto: 'No se ha podido guardar la foto.' },
+  pt: { locale: 'pt-BR', appTitle: 'Controlo de Validades', backAria: 'Voltar', langAria: 'Idioma',
+    loginTitle: 'Controlo de Validades', loginHint: 'Introduza a palavra-passe para entrar.',
+    loginPh: 'Palavra-passe', loginBtn: 'Entrar', loginErr: 'Palavra-passe errada.',
+    logout: 'Sair',
+    offline: 'Sem ligação ao servidor.', retry: 'Tentar de novo',
+    gVenc: 'Vencidos', gHoje: 'Hoje', t7: '7 dias', tAll: 'Total',
+    searchPh: 'Pesquisar produto, PLU ou lote', searchAria: 'Pesquisar produto', clearAria: 'Limpar pesquisa',
+    importBtn: '+ Importar relatório', importTitle: 'Importar relatório',
+    importHint: 'Escolha o relatório PDF gerado pela app de conferência.<br>Pode selecionar vários de uma vez.',
+    pickBtn: 'Abrir arquivo', reading: 'Lendo…', sending: 'A guardar…',
+    srcTitle: 'Relatórios importados', noSrc: 'Ainda não importou nenhum relatório.',
+    srcLine: (n, ab, f) => `${n === 1 ? '1 produto' : n + ' produtos'} · ${ab} em loja${f ? ' · ' + f : ''}`,
+    remove: 'Remover', confirmRemove: a => `Remover o albarán ${a} e todos os seus produtos?`,
+    vazio: 'Ainda não há produtos.<br>Importe um relatório para começar.',
+    semResultado: q => `Nenhum produto encontrado para “${q}”.`, semFiltro: 'Nada neste filtro.',
+    gTit: { vencidos: 'Vencidos', hoje: 'Vencem hoje', sem7: 'Esta semana', sem30: 'Este mês',
+            depois: 'Mais adiante', semdata: 'Sem validade' },
+    quando: n => n < 0 ? (n === -1 ? 'Venceu há 1 dia' : `Venceu há ${-n} dias`)
+      : n === 0 ? 'Vence hoje' : n === 1 ? 'Falta 1 dia' : `Faltam ${n} dias`,
+    noExp: 'Sem validade', out: 'Vendido', outDone: p => `“${p}” marcado como vendido`, undo: 'Desfazer',
+    qty: (cx, un) => [cx && `${cx} cx`, un && `${un} un`].filter(Boolean).join(' · '),
+    alb: 'Albarán', lot: 'Lote', fotoAria: p => `Foto de ${p}`,
+    resTitle: 'Relatório importado', resNew: n => `${n} produtos novos`, resUpd: n => `${n} atualizados`,
+    resAlb: a => `Albarán ${a}`,
+    errLines: 'Nenhum produto foi reconhecido neste ficheiro. É um relatório da app de conferência?',
+    errRead: 'Não foi possível ler o ficheiro.', errNet: 'Não foi possível guardar no servidor.',
+    errFoto: 'Não foi possível guardar a foto.' }
+};
+
+const CHAVE_IDIOMA = 'validades-idioma';
+function idiomaInicial() {
+  try { const s = localStorage.getItem(CHAVE_IDIOMA); if (I18N[s]) return s; } catch (e) {}
+  for (const l of navigator.languages || [navigator.language || '']) {
+    const p = String(l).toLowerCase().slice(0, 2);
+    if (p === 'pt') return 'pt';
+    if (p === 'es') return 'es';
+  }
+  return 'es';
+}
+let idioma = idiomaInicial();
+const T = () => I18N[idioma];
+
+/* ───────────────────────── 3. Estado e API ─────────────────────────────── */
+
+let lotes = [], relatorios = [];
+let ecra = 'lista', filtro = 'todos', busca = '', desfazer = null, relogio = null, pluFoto = null;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/** Pedido à API. Devolve null quando o servidor não responde. */
+async function api(url, op = {}) {
+  try {
+    const r = await fetch(url, { credentials: 'same-origin', ...op });
+    if (r.status === 401) { mostrarLogin(); return null; }
+    if (!r.ok) throw new Error('http_' + r.status);
+    semAviso();
+    return r.headers.get('content-type')?.includes('json') ? await r.json() : true;
+  } catch (e) {
+    comAviso();
+    return null;
+  }
+}
+const comAviso = () => { $('avisoMsg').textContent = T().offline; $('aviso').classList.remove('hide'); };
+const semAviso = () => $('aviso').classList.add('hide');
+$('retentar').onclick = () => carregarTudo();
+
+/* ───────────────────────── 4. Autenticação ─────────────────────────────── */
+
+function mostrarLogin() {
+  $('entrar').classList.remove('hide');
+  $('lista').classList.add('hide');
+  $('importar').classList.add('hide');
+  setTimeout(() => $('senha').focus(), 50);
+}
+
+$('formLogin').onsubmit = async e => {
+  e.preventDefault();
+  const msg = $('loginMsg');
+  msg.textContent = '';
+  let r;
+  try {
+    r = await fetch('api/login', { method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ senha: $('senha').value }) });
+  } catch (err) { msg.textContent = T().offline; return; }
+  if (!r.ok) { msg.textContent = T().loginErr; $('senha').select(); return; }
+  $('senha').value = '';
+  $('entrar').classList.add('hide');
+  await carregarTudo();
+  mostrar('lista');
+};
+
+$('sair').onclick = async () => {
+  await fetch('api/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
+  lotes = []; relatorios = [];
+  mostrarLogin();
+};
+
+/* ───────────────────────── 5. Carregar ─────────────────────────────────── */
+
+async function carregarTudo() {
+  const a = await api('api/lotes');
+  if (a) lotes = a.lotes;
+  const b = await api('api/relatorios');
+  if (b) relatorios = b.relatorios;
+  if (ecra === 'lista') desenhar(); else desenharFontes();
+}
+
+/* ───────────────────────── 6. Filtro e pesquisa ────────────────────────── */
+
+function visiveis() {
+  const t = termos();
+  return lotes.filter(i => {
+    if (filtro !== 'todos' && grupo(i) !== filtro) return false;
+    if (!t.length) return true;
+    const alvo = norm(`${i.produto} ${i.plu || ''} ${i.lote || ''} ${i.albaran || ''}`);
+    return t.every(x => alvo.includes(x));
+  });
+}
+
+/* ───────────────────────── 7. Ecrãs ────────────────────────────────────── */
+
+function aplicarIdioma() {
+  const t = T();
+  document.documentElement.lang = t.locale;
+  document.title = t.appTitle;
+  document.querySelectorAll('[data-i18n]').forEach(e => { e.textContent = t[e.dataset.i18n]; });
+  document.querySelectorAll('[data-i18n-html]').forEach(e => { e.innerHTML = t[e.dataset.i18nHtml]; });
+  document.querySelectorAll('[data-i18n-ph]').forEach(e => { e.placeholder = t[e.dataset.i18nPh]; });
+  document.querySelectorAll('[data-i18n-aria]').forEach(e => { e.setAttribute('aria-label', t[e.dataset.i18nAria]); });
+  $('lang').value = idioma;
+}
+
+function mostrar(nome) {
+  ecra = nome;
+  $('lista').classList.toggle('hide', nome !== 'lista');
+  $('importar').classList.toggle('hide', nome !== 'importar');
+  $('back').classList.toggle('hide', nome === 'lista');
+  $('title').textContent = nome === 'lista' ? T().appTitle : T().importTitle;
+  if (nome === 'lista') desenhar(); else desenharFontes();
+  window.scrollTo(0, 0);
+}
+
+$('back').onclick = () => mostrar('lista');
+$('imp').onclick = () => mostrar('importar');
+$('pick').onclick = () => $('file').click();
+$('file').onchange = e => { if (e.target.files.length) importar([...e.target.files]); };
+$('lang').onchange = () => {
+  idioma = I18N[$('lang').value] ? $('lang').value : 'es';
+  try { localStorage.setItem(CHAVE_IDIOMA, idioma); } catch (e) {}
+  aplicarIdioma(); mostrar(ecra);
+};
+
+const drop = $('drop');
+['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => { if (e.dataTransfer.files.length) importar([...e.dataTransfer.files]); });
+
+document.querySelectorAll('.tiles button').forEach(b => b.onclick = () => {
+  filtro = filtro === b.dataset.f ? 'todos' : b.dataset.f; desenhar();
+});
+$('q').oninput = () => { busca = $('q').value; $('qx').classList.toggle('hide', !busca); desenhar(); };
+$('q').onkeydown = e => { if (e.key === 'Enter') $('q').blur(); };
+$('qx').onclick = () => { busca = ''; $('q').value = ''; $('qx').classList.add('hide'); desenhar(); $('q').focus(); };
+
+const CAM = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5A1.5 1.5 0 0 1 4.5 7h2L8 5h8l1.5 2h2A1.5 1.5 0 0 1 21 8.5v9A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.4"/></svg>';
+
+function desenhar() {
+  const t = T();
+  const conta = g => lotes.filter(i => grupo(i) === g).length;
+  $('tV').textContent = conta('vencidos');
+  $('tH').textContent = conta('hoje');
+  $('tS').textContent = conta('sem7');
+  $('tT').textContent = lotes.length;
+  document.querySelectorAll('.tiles button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.f === filtro)));
+
+  const itens = visiveis();
+  if (!itens.length) {
+    $('rows').innerHTML = `<div class="empty">${
+      !lotes.length ? t.vazio : busca.trim() ? esc(t.semResultado(busca.trim())) : esc(t.semFiltro)}</div>`;
+    return;
+  }
+
+  let html = '', atual = null;
+  for (const it of itens) {
+    const g = grupo(it);
+    if (g !== atual) {
+      atual = g;
+      html += `<div class="grouphead g-${g}">${esc(t.gTit[g])} <span>${itens.filter(x => grupo(x) === g).length}</span></div>`;
+    }
+    const n = dias(it), qt = t.qty(it.cajas, it.unidades);
+    const fundo = it.foto ? ` style="background-image:url(api/produtos/${encodeURIComponent(it.plu)}/foto)"` : '';
+    html += `<article class="it ${g}" data-id="${it.id}">
+      ${it.plu ? `<button class="foto${it.foto ? ' tem' : ''}"${fundo} data-plu="${esc(it.plu)}"
+            aria-label="${esc(t.fotoAria(it.produto))}">${CAM}</button>` : ''}
+      <div class="mid">
+        <h3>${realce(it.produto)}</h3>
+        <div class="meta">${it.plu ? 'PLU ' + realce(it.plu) : ''}${it.lote ? ` · ${esc(t.lot)} ` + realce(it.lote) : ''}${
+          it.albaran ? ` · ${esc(t.alb)} ` + realce(it.albaran) : ''}</div>
+        ${n == null ? '' : `<div class="when">${esc(t.quando(n))}</div>`}
+        <button class="out">${esc(t.out)}</button>
+      </div>
+      <div class="right">
+        <div class="date">${it.caducidad ? esc(it.caducidad) : esc(t.noExp)}</div>
+        ${qt ? `<div class="qty">${esc(qt)}</div>` : ''}
+      </div>
+    </article>`;
+  }
+  $('rows').innerHTML = html;
+  $('rows').querySelectorAll('.it').forEach(el => {
+    el.querySelector('.out').onclick = () => vender(+el.dataset.id);
+    el.querySelector('.foto')?.addEventListener('click', ev => {
+      pluFoto = ev.currentTarget.dataset.plu;
+      $('camara').click();
+    });
+  });
+}
+
+/* ───────────────────────── 8. Vendido / desfazer ───────────────────────── */
+
+async function vender(id) {
+  const i = lotes.findIndex(x => x.id === id);
+  if (i < 0) return;
+  const [it] = lotes.splice(i, 1);                       // tira já, para não esperar pela rede
+  desenhar();
+  const r = await api(`api/lotes/${id}/vendido`, { method: 'POST' });
+  if (!r) { lotes.splice(i, 0, it); desenhar(); return; }
+  desfazer = { it, i };
+  $('toastMsg').textContent = T().outDone(it.produto);
+  $('toast').classList.remove('hide');
+  clearTimeout(relogio);
+  relogio = setTimeout(() => { $('toast').classList.add('hide'); desfazer = null; }, 6000);
+}
+
+$('undo').onclick = async () => {
+  if (!desfazer) return;
+  const { it, i } = desfazer;
+  desfazer = null; clearTimeout(relogio);
+  $('toast').classList.add('hide');
+  if (await api(`api/lotes/${it.id}/repor`, { method: 'POST' })) { lotes.splice(i, 0, it); desenhar(); }
+};
+
+/* ───────────────────────── 9. Fotos ────────────────────────────────────── */
+
+/** Reduz no telemóvel antes de enviar: uma foto de telemóvel tem 3-5 MB. */
+async function reduzir(ficheiro, max = 1000, qual = 0.75) {
+  const bmp = await createImageBitmap(ficheiro, { imageOrientation: 'from-image' });
+  const e = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * e); c.height = Math.round(bmp.height * e);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close?.();
+  return new Promise(r => c.toBlob(r, 'image/jpeg', qual));
+}
+
+$('camara').onchange = async e => {
+  const f = e.target.files[0], plu = pluFoto;
+  e.target.value = ''; pluFoto = null;
+  if (!f || !plu) return;
+  let blob;
+  try { blob = await reduzir(f); } catch (err) { blob = f; }
+  const r = await api(`api/produtos/${encodeURIComponent(plu)}/foto`,
+    { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: blob });
+  if (!r) return;
+  const url = `api/produtos/${encodeURIComponent(plu)}/foto?v=${Date.now()}`;
+  lotes.forEach(l => { if (l.plu === plu) l.foto = true; });
+  document.querySelectorAll(`.foto[data-plu="${CSS.escape(plu)}"]`).forEach(b => {
+    b.style.backgroundImage = `url(${url})`; b.classList.add('tem');
+  });
+};
+
+/* ───────────────────────── 10. Importar ────────────────────────────────── */
+
+async function importar(ficheiros) {
+  const t = T(), err = $('err'), res = $('res');
+  err.classList.add('hide'); res.classList.add('hide');
+  $('pick').disabled = true; $('pick').textContent = t.reading;
+  const linhas = [];
+  try {
+    for (const f of ficheiros) {
+      let lido;
+      try {
+        lido = /\.json$/i.test(f.name) ? lerJSON(await f.text()) : await lerRelatorio(f);
+      } catch (e) {
+        linhas.push(`${esc(f.name)}: ${e.message === 'SEM_LINHAS' ? t.errLines : t.errRead}`);
+        continue;
+      }
+      $('pick').textContent = t.sending;
+      const r = await api('api/importar', { method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...lido, ficheiro: f.name }) });
+      linhas.push(!r ? `${esc(f.name)}: ${t.errNet}`
+        : `${r.albaran ? t.resAlb(r.albaran) : esc(f.name)}: ${t.resNew(r.novos)}` +
+          (r.atualizados ? `, ${t.resUpd(r.atualizados)}` : ''));
+    }
+    res.innerHTML = `<h3>${esc(t.resTitle)}</h3>` + linhas.map(l => `<div>${l}</div>`).join('');
+    res.classList.remove('hide');
+    await carregarTudo();
+  } finally {
+    $('pick').disabled = false; $('pick').textContent = t.pickBtn; $('file').value = '';
+  }
+}
+
+function desenharFontes() {
+  const t = T(), el = $('srcs');
+  if (!relatorios.length) { el.innerHTML = `<div class="empty">${esc(t.noSrc)}</div>`; return; }
+  el.innerHTML = relatorios.map(f => `<div class="src" data-a="${esc(f.albaran || '')}">
+      <span><b>${esc(t.alb)} ${esc(f.albaran || '—')}</b>
+      <small>${esc(t.srcLine(f.n, f.abertos, f.fecha))}${f.proveedor ? ' · ' + esc(f.proveedor) : ''}</small></span>
+      <button>${esc(t.remove)}</button></div>`).join('');
+  el.querySelectorAll('.src').forEach(d => d.querySelector('button').onclick = async () => {
+    const a = d.dataset.a;
+    if (!confirm(t.confirmRemove(a))) return;
+    if (await api(`api/relatorios/${encodeURIComponent(a)}`, { method: 'DELETE' })) await carregarTudo();
+  });
+}
+
+/* ───────────────────────── 11. Arranque ────────────────────────────────── */
+
+(async function arrancar() {
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
+  aplicarIdioma();
+  let s;
+  try { s = await (await fetch('api/sessao', { credentials: 'same-origin' })).json(); } catch (e) {}
+  if (!s?.autenticado) return mostrarLogin();
+  await carregarTudo();
+  mostrar('lista');
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
