@@ -1,0 +1,2 @@
+# scripts de shell correm no servidor Linux: sempre LF
+*.sh text eol=lf

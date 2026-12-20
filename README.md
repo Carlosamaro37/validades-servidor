@@ -42,6 +42,21 @@ docker network ls | grep traefik
 Depois abra o endereço no telemóvel e instale no ecrã principal, como fez com
 as outras.
 
+## Atualizar no VPS
+
+No servidor a app corre em Docker Swarm, como a stack `validades` (serviço
+`validades_validades`), atrás do Traefik da stack `traefik`. Por isso o
+`docker compose up` deste repositório **não** serve para atualizar: criaria
+um segundo container fora da stack. Use:
+
+```bash
+cd validades-servidor && sh deploy.sh
+```
+
+O script faz `git pull`, gera a imagem `validades-servidor:<versão>-<commit>` e
+troca a imagem do serviço com `docker service update`. A base de dados e as
+fotos ficam no volume da stack e não são tocadas.
+
 ## A autenticação
 
 Cada pessoa entra com o seu utilizador e palavra-passe. Há dois papéis:
