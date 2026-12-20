@@ -26,7 +26,7 @@ JSON. Assim o servidor fica simples e o leitor é o mesmo que já estava testado
 ```bash
 cp .env.example .env
 openssl rand -hex 32          # põe o resultado em SEGREDO
-nano .env                     # escolhe a SENHA
+nano .env                     # escolhe a SENHA do primeiro admin
 docker compose up -d --build
 ```
 
@@ -44,19 +44,26 @@ as outras.
 
 ## A autenticação
 
-Uma palavra-passe só, igual para quem entrar, guardada em `SENHA`. Ao entrar
-recebe um cookie assinado que dura 60 dias — não tem de escrever a palavra-passe
-todos os dias.
+Cada pessoa entra com o seu utilizador e palavra-passe. Há dois papéis:
 
-É proporcional a uma app usada por uma ou duas pessoas. **Se um dia a quiser
-partilhar com colegas**, vale a pena passar a contas separadas, porque assim
-não sabe quem marcou o quê, e mudar a palavra-passe obriga toda a gente a
-entrar outra vez. A tabela `lotes` já tem onde guardar isso: basta acrescentar
-uma coluna `vendido_por`.
+| Papel | Ver e marcar vendidos | Importar relatórios | Apagar relatórios | Gerir utilizadores |
+|---|---|---|---|---|
+| Administrador | sim | sim | sim | sim |
+| Estoquista | sim | não | não | não |
 
-A comparação da palavra-passe usa `crypto.timingSafeEqual`, e os ficheiros da
-interface são públicos — só a API é que pede sessão. Não há nada de sensível
-no HTML nem no JavaScript.
+**Primeiro arranque:** se a base não tiver utilizadores, o servidor cria o
+administrador `admin` (ou o nome em `ADMIN`) com a palavra-passe de `SENHA`.
+Daí em diante as contas gerem-se no botão **Utilizadores** da app, e a `SENHA`
+do `.env` deixa de ser usada. Mude logo a palavra-passe do `admin` na app.
+
+As palavras-passe guardam-se com `scrypt` e sal, nunca em texto simples. Ao
+entrar recebe um cookie assinado que dura 60 dias. O servidor relê o
+utilizador a cada pedido, por isso apagar uma conta, mudar-lhe o papel ou a
+palavra-passe tem efeito imediato nas sessões abertas. Tem de ficar sempre
+pelo menos um administrador, e ninguém se pode apagar a si próprio.
+
+As restrições aplicam-se no servidor (`403` para quem não é administrador);
+esconder os botões na interface é só conveniência.
 
 ## A base de dados
 
@@ -138,16 +145,20 @@ Tudo abaixo de `/api/` pede sessão, menos `login` e `sessao`.
 
 | Método | Caminho | Faz |
 |---|---|---|
-| POST | `/api/login` | `{senha}` → cookie de sessão |
+| POST | `/api/login` | `{utilizador, senha}` → cookie de sessão |
 | POST | `/api/logout` | termina a sessão |
-| GET | `/api/sessao` | `{autenticado}` |
+| GET | `/api/sessao` | `{autenticado, utilizador}` |
 | GET | `/api/lotes` | lotes por vender, ordenados pela validade |
 | GET | `/api/lotes?vendidos=1` | os últimos 300 vendidos |
 | POST | `/api/lotes/:id/vendido` | marca como vendido |
 | POST | `/api/lotes/:id/repor` | desfaz |
-| POST | `/api/importar` | `{albaran, proveedor, fecha, itens[]}` |
+| POST | `/api/importar` | `{albaran, proveedor, fecha, itens[]}` (**admin**) |
 | GET | `/api/relatorios` | relatórios importados, com contagens |
-| DELETE | `/api/relatorios/:albaran` | apaga o relatório e os seus lotes |
+| DELETE | `/api/relatorios/:albaran` | apaga o relatório e os seus lotes (**admin**) |
+| GET | `/api/utilizadores` | lista os utilizadores (**admin**) |
+| POST | `/api/utilizadores` | `{nome, senha, papel}` cria um (**admin**) |
+| PATCH | `/api/utilizadores/:id` | `{senha?, papel?}` (**admin**) |
+| DELETE | `/api/utilizadores/:id` | apaga um (**admin**) |
 | PUT | `/api/produtos/:plu/foto` | corpo = JPEG ou WebP |
 | GET | `/api/produtos/:plu/foto` | devolve a imagem |
 | DELETE | `/api/produtos/:plu/foto` | apaga a foto |

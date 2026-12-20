@@ -45,6 +45,15 @@ CREATE TABLE IF NOT EXISTS lotes (
   vendido_em   TEXT                      -- preenchido = já saiu da prateleira
 );
 
+CREATE TABLE IF NOT EXISTS utilizadores (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  nome       TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  senha      TEXT NOT NULL,              -- scrypt, "sal:hash" em hex
+  papel      TEXT NOT NULL CHECK (papel IN ('admin', 'estoquista')),
+  versao     INTEGER NOT NULL DEFAULT 0, -- sobe ao mudar senha ou papel: as sessões antigas caem
+  criado_em  TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS i_lotes_abertos ON lotes (vendido_em, caducidad);
 CREATE INDEX IF NOT EXISTS i_lotes_plu     ON lotes (plu);
 `);
@@ -90,6 +99,17 @@ const q = {
     FROM relatorios r ORDER BY r.importado_em DESC`),
   apagarLotes: db.prepare(`DELETE FROM lotes WHERE albaran = ?`),
   apagarRel:   db.prepare(`DELETE FROM relatorios WHERE albaran = ?`),
+
+  utilizadores: db.prepare(`SELECT id, nome, papel, criado_em FROM utilizadores ORDER BY nome`),
+  nUtilizadores: db.prepare(`SELECT COUNT(*) AS n FROM utilizadores`),
+  nAdmins:      db.prepare(`SELECT COUNT(*) AS n FROM utilizadores WHERE papel = 'admin'`),
+  utilizadorPorNome: db.prepare(`SELECT * FROM utilizadores WHERE nome = ?`),
+  utilizadorPorId:   db.prepare(`SELECT * FROM utilizadores WHERE id = ?`),
+  criarUtilizador: db.prepare(`INSERT INTO utilizadores (nome, senha, papel, criado_em)
+    VALUES (@nome, @senha, @papel, @criado_em)`),
+  mudarSenha: db.prepare(`UPDATE utilizadores SET senha = ?, versao = versao + 1 WHERE id = ?`),
+  mudarPapel: db.prepare(`UPDATE utilizadores SET papel = ?, versao = versao + 1 WHERE id = ?`),
+  apagarUtilizador: db.prepare(`DELETE FROM utilizadores WHERE id = ?`),
 
   /* produtos que costumam chegar ao fim do prazo sem sair: a marcação de
      venda é o que permite responder a isto mais tarde */

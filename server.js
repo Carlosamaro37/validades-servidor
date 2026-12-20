@@ -9,12 +9,35 @@ const { q, importar, apagarRelatorio, FOTOS } = require('./db');
 
 const PORTA = +(process.env.PORT || 3000);
 const SENHA = process.env.SENHA || '';
+const ADMIN = process.env.ADMIN || 'admin';
 const SEGREDO = process.env.SEGREDO || crypto.randomBytes(32).toString('hex');
 const DIAS_SESSAO = 60;
+const PAPEIS = ['admin', 'estoquista'];
 
-if (!SENHA) {
-  console.error('Falta a variável SENHA. Defina-a no .env antes de arrancar.');
-  process.exit(1);
+/* ── palavras-passe: scrypt com sal, nada de texto simples na base ─────── */
+
+function hashSenha(s) {
+  const sal = crypto.randomBytes(16);
+  return `${sal.toString('hex')}:${crypto.scryptSync(s, sal, 64).toString('hex')}`;
+}
+function confereSenha(s, guardada) {
+  const [sal, h] = String(guardada).split(':');
+  const a = crypto.scryptSync(s, Buffer.from(sal, 'hex'), 64), b = Buffer.from(h, 'hex');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+// para quando o utilizador não existe: gasta o mesmo tempo, não revela quais existem
+const SENHA_FALSA = hashSenha(crypto.randomBytes(16).toString('hex'));
+
+/* Primeiro arranque: sem utilizadores, cria o administrador com a SENHA do
+   .env. Daí em diante as contas gerem-se na app e a SENHA já não é usada. */
+if (!q.nUtilizadores.get().n) {
+  if (!SENHA) {
+    console.error('Falta a variável SENHA. Defina-a no .env antes de arrancar.');
+    process.exit(1);
+  }
+  q.criarUtilizador.run({ nome: ADMIN, senha: hashSenha(SENHA), papel: 'admin',
+                          criado_em: new Date().toISOString() });
+  console.log(`Criado o administrador "${ADMIN}" com a SENHA do .env.`);
 }
 if (!process.env.SEGREDO)
   console.warn('AVISO: SEGREDO não definido — as sessões caem a cada reinício.');
@@ -25,34 +48,53 @@ app.set('trust proxy', 1);            // está atrás do Traefik
 
 /* ── sessão: um cookie assinado, sem dependências ─────────────────────── */
 
+/* O cookie leva id.versão.validade.assinatura. O utilizador é relido da base
+   a cada pedido, por isso apagar uma conta ou mudar-lhe o papel ou a senha
+   (que sobe a versão) tem efeito logo, sem esperar que a sessão expire. */
+
 const assinar = v => crypto.createHmac('sha256', SEGREDO).update(v).digest('base64url');
-function criarToken() {
-  const ate = Date.now() + DIAS_SESSAO * 864e5;
-  return `${ate}.${assinar(String(ate))}`;
+function criarToken(u) {
+  const corpo = `${u.id}.${u.versao}.${Date.now() + DIAS_SESSAO * 864e5}`;
+  return `${corpo}.${assinar(corpo)}`;
 }
-function tokenValido(t) {
-  const [ate, sig] = String(t || '').split('.');
-  if (!ate || !sig || +ate < Date.now()) return false;
-  const a = Buffer.from(sig), b = Buffer.from(assinar(ate));
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+function utilizadorDoToken(t) {
+  const p = String(t || '').split('.');
+  if (p.length !== 4) return null;
+  const [id, versao, ate, sig] = p, corpo = `${id}.${versao}.${ate}`;
+  const a = Buffer.from(sig), b = Buffer.from(assinar(corpo));
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b) || +ate < Date.now()) return null;
+  const u = q.utilizadorPorId.get(+id);
+  return u && u.versao === +versao ? u : null;
 }
 const lerCookie = (req, nome) => (req.headers.cookie || '')
   .split(';').map(s => s.trim().split('='))
   .filter(p => p[0] === nome).map(p => decodeURIComponent(p[1] || ''))[0];
 
+const publico = u => ({ id: u.id, nome: u.nome, papel: u.papel });
+
+function darSessao(req, res, u) {
+  res.setHeader('Set-Cookie', `sessao=${criarToken(u)}; HttpOnly; SameSite=Lax; Path=/; ` +
+    `Max-Age=${DIAS_SESSAO * 86400}${req.secure ? '; Secure' : ''}`);
+}
+
 function autenticado(req, res, next) {
-  if (tokenValido(lerCookie(req, 'sessao'))) return next();
+  req.utilizador = utilizadorDoToken(lerCookie(req, 'sessao'));
+  if (req.utilizador) return next();
   res.status(401).json({ erro: 'nao_autenticado' });
+}
+function soAdmin(req, res, next) {
+  autenticado(req, res, () => req.utilizador.papel === 'admin' ? next()
+    : res.status(403).json({ erro: 'sem_permissao' }));
 }
 
 app.post('/api/login', express.json({ limit: '1kb' }), (req, res) => {
-  const dada = Buffer.from(String(req.body?.senha || ''));
-  const real = Buffer.from(SENHA);
-  const ok = dada.length === real.length && crypto.timingSafeEqual(dada, real);
+  const nome = String(req.body?.utilizador || '').trim();
+  const senha = String(req.body?.senha || '');
+  const u = nome ? q.utilizadorPorNome.get(nome) : null;
+  const ok = confereSenha(senha, u ? u.senha : SENHA_FALSA) && !!u;
   if (!ok) return res.status(401).json({ erro: 'senha_errada' });
-  res.setHeader('Set-Cookie', `sessao=${criarToken()}; HttpOnly; SameSite=Lax; Path=/; ` +
-    `Max-Age=${DIAS_SESSAO * 86400}${req.secure ? '; Secure' : ''}`);
-  res.json({ ok: true });
+  darSessao(req, res, u);
+  res.json({ ok: true, utilizador: publico(u) });
 });
 
 app.post('/api/logout', (req, res) => {
@@ -60,8 +102,53 @@ app.post('/api/logout', (req, res) => {
   res.json({ ok: true });
 });
 
-app.get('/api/sessao', (req, res) =>
-  res.json({ autenticado: tokenValido(lerCookie(req, 'sessao')) }));
+app.get('/api/sessao', (req, res) => {
+  const u = utilizadorDoToken(lerCookie(req, 'sessao'));
+  res.json({ autenticado: !!u, utilizador: u ? publico(u) : null });
+});
+
+/* ── utilizadores (só o administrador) ────────────────────────────────── */
+
+const nomeValido = n => /^[A-Za-z0-9._-]{2,32}$/.test(n || '');
+const senhaValida = s => typeof s === 'string' && s.length >= 6 && s.length <= 200;
+
+app.get('/api/utilizadores', soAdmin, (req, res) =>
+  res.json({ utilizadores: q.utilizadores.all() }));
+
+app.post('/api/utilizadores', soAdmin, express.json({ limit: '2kb' }), (req, res) => {
+  const { nome, senha, papel } = req.body || {};
+  if (!nomeValido(nome)) return res.status(400).json({ erro: 'nome_invalido' });
+  if (!senhaValida(senha)) return res.status(400).json({ erro: 'senha_curta' });
+  if (!PAPEIS.includes(papel)) return res.status(400).json({ erro: 'papel_invalido' });
+  if (q.utilizadorPorNome.get(nome)) return res.status(409).json({ erro: 'nome_em_uso' });
+  const r = q.criarUtilizador.run({ nome, senha: hashSenha(senha), papel,
+                                    criado_em: new Date().toISOString() });
+  res.json({ ok: true, id: r.lastInsertRowid });
+});
+
+app.patch('/api/utilizadores/:id', soAdmin, express.json({ limit: '2kb' }), (req, res) => {
+  const u = q.utilizadorPorId.get(+req.params.id);
+  if (!u) return res.status(404).json({ erro: 'nao_encontrado' });
+  const { senha, papel } = req.body || {};
+  if (senha != null && !senhaValida(senha)) return res.status(400).json({ erro: 'senha_curta' });
+  if (papel != null && !PAPEIS.includes(papel)) return res.status(400).json({ erro: 'papel_invalido' });
+  if (papel && papel !== 'admin' && u.papel === 'admin' && q.nAdmins.get().n <= 1)
+    return res.status(409).json({ erro: 'ultimo_admin' });
+  if (senha != null) q.mudarSenha.run(hashSenha(senha), u.id);
+  if (papel && papel !== u.papel) q.mudarPapel.run(papel, u.id);
+  // a versão subiu: quem mudou a própria conta recebe sessão nova, para não ficar de fora
+  if (u.id === req.utilizador.id) darSessao(req, res, q.utilizadorPorId.get(u.id));
+  res.json({ ok: true });
+});
+
+app.delete('/api/utilizadores/:id', soAdmin, (req, res) => {
+  const u = q.utilizadorPorId.get(+req.params.id);
+  if (!u) return res.status(404).json({ erro: 'nao_encontrado' });
+  if (u.id === req.utilizador.id) return res.status(409).json({ erro: 'a_si_mesmo' });
+  if (u.papel === 'admin' && q.nAdmins.get().n <= 1) return res.status(409).json({ erro: 'ultimo_admin' });
+  q.apagarUtilizador.run(u.id);
+  res.json({ ok: true });
+});
 
 /* ── lotes ────────────────────────────────────────────────────────────── */
 
@@ -92,7 +179,7 @@ app.post('/api/lotes/:id/repor', autenticado, (req, res) => {
 /* O PDF é lido no telemóvel (o leitor já existe e está testado) e o que
    chega aqui são as linhas já em JSON. */
 
-app.post('/api/importar', autenticado, express.json({ limit: '4mb' }), (req, res) => {
+app.post('/api/importar', soAdmin, express.json({ limit: '4mb' }), (req, res) => {
   const { albaran, proveedor, fecha, ficheiro, itens } = req.body || {};
   if (!Array.isArray(itens) || !itens.length)
     return res.status(400).json({ erro: 'sem_itens' });
@@ -114,7 +201,7 @@ app.post('/api/importar', autenticado, express.json({ limit: '4mb' }), (req, res
 app.get('/api/relatorios', autenticado, (req, res) =>
   res.json({ relatorios: q.relatorios.all() }));
 
-app.delete('/api/relatorios/:albaran', autenticado, (req, res) =>
+app.delete('/api/relatorios/:albaran', soAdmin, (req, res) =>
   res.json({ apagados: apagarRelatorio(req.params.albaran) }));
 
 /* ── fotos ────────────────────────────────────────────────────────────── */

@@ -132,9 +132,22 @@ function realce(s) {
 
 const I18N = {
   es: { locale: 'es-ES', appTitle: 'Control de Caducidades', backAria: 'Volver', langAria: 'Idioma',
-    loginTitle: 'Control de Caducidades', loginHint: 'Introduce la contraseña para entrar.',
-    loginPh: 'Contraseña', loginBtn: 'Entrar', loginErr: 'Contraseña incorrecta.',
-    logout: 'Salir',
+    loginTitle: 'Control de Caducidades', loginHint: 'Introduce tu usuario y contraseña.',
+    userPh: 'Usuario', loginPh: 'Contraseña', loginBtn: 'Entrar', loginErr: 'Usuario o contraseña incorrectos.',
+    logout: 'Salir', forbidden: 'Solo un administrador puede hacer esto.',
+    usersBtn: 'Usuarios', usersTitle: 'Usuarios', newUser: 'Nuevo usuario',
+    newPassPh: 'Contraseña (mín. 6 caracteres)', roleAdmin: 'Administrador', roleStock: 'Reponedor',
+    createBtn: 'Crear usuario', setPass: 'Contraseña', del: 'Eliminar', you: '(tú)',
+    loggedAs: (n, p) => `Has entrado como ${n} · ${p}`,
+    promptPass: n => `Nueva contraseña para ${n} (mín. 6 caracteres):`,
+    confirmDelUser: n => `¿Eliminar el usuario ${n}?`,
+    userCreated: n => `Usuario ${n} creado.`, passChanged: n => `Contraseña de ${n} cambiada.`,
+    uErr: { nome_invalido: 'Usuario: 2 a 32 letras, números, punto, guion o guion bajo.',
+            senha_curta: 'La contraseña debe tener al menos 6 caracteres.',
+            nome_em_uso: 'Ya existe un usuario con ese nombre.',
+            ultimo_admin: 'Tiene que quedar al menos un administrador.',
+            a_si_mesmo: 'No puedes eliminar tu propio usuario.',
+            outro: 'No se ha podido guardar.' },
     offline: 'Sin conexión con el servidor.', retry: 'Reintentar',
     gVenc: 'Vencidos', gHoje: 'Hoy', t7: '7 días', tAll: 'Total',
     searchPh: 'Buscar producto, PLU o lote', searchAria: 'Buscar producto', clearAria: 'Borrar búsqueda',
@@ -159,9 +172,22 @@ const I18N = {
     errRead: 'No se ha podido leer el archivo.', errNet: 'No se ha podido guardar en el servidor.',
     errFoto: 'No se ha podido guardar la foto.' },
   pt: { locale: 'pt-BR', appTitle: 'Controlo de Validades', backAria: 'Voltar', langAria: 'Idioma',
-    loginTitle: 'Controlo de Validades', loginHint: 'Introduza a palavra-passe para entrar.',
-    loginPh: 'Palavra-passe', loginBtn: 'Entrar', loginErr: 'Palavra-passe errada.',
-    logout: 'Sair',
+    loginTitle: 'Controlo de Validades', loginHint: 'Introduza o seu utilizador e palavra-passe.',
+    userPh: 'Utilizador', loginPh: 'Palavra-passe', loginBtn: 'Entrar', loginErr: 'Utilizador ou palavra-passe errados.',
+    logout: 'Sair', forbidden: 'Só um administrador pode fazer isto.',
+    usersBtn: 'Utilizadores', usersTitle: 'Utilizadores', newUser: 'Novo utilizador',
+    newPassPh: 'Palavra-passe (mín. 6 caracteres)', roleAdmin: 'Administrador', roleStock: 'Estoquista',
+    createBtn: 'Criar utilizador', setPass: 'Senha', del: 'Eliminar', you: '(você)',
+    loggedAs: (n, p) => `Entrou como ${n} · ${p}`,
+    promptPass: n => `Nova palavra-passe para ${n} (mín. 6 caracteres):`,
+    confirmDelUser: n => `Eliminar o utilizador ${n}?`,
+    userCreated: n => `Utilizador ${n} criado.`, passChanged: n => `Palavra-passe de ${n} alterada.`,
+    uErr: { nome_invalido: 'Utilizador: 2 a 32 letras, números, ponto, hífen ou sublinhado.',
+            senha_curta: 'A palavra-passe tem de ter pelo menos 6 caracteres.',
+            nome_em_uso: 'Já existe um utilizador com esse nome.',
+            ultimo_admin: 'Tem de ficar pelo menos um administrador.',
+            a_si_mesmo: 'Não pode eliminar o seu próprio utilizador.',
+            outro: 'Não foi possível guardar.' },
     offline: 'Sem ligação ao servidor.', retry: 'Tentar de novo',
     gVenc: 'Vencidos', gHoje: 'Hoje', t7: '7 dias', tAll: 'Total',
     searchPh: 'Pesquisar produto, PLU ou lote', searchAria: 'Pesquisar produto', clearAria: 'Limpar pesquisa',
@@ -202,7 +228,8 @@ const T = () => I18N[idioma];
 
 /* ───────────────────────── 3. Estado e API ─────────────────────────────── */
 
-let lotes = [], relatorios = [];
+let lotes = [], relatorios = [], utilizadores = [], eu = null;   // eu = {id, nome, papel}
+const eAdmin = () => eu?.papel === 'admin';
 let ecra = 'lista', filtro = 'todos', busca = '', desfazer = null, relogio = null, pluFoto = null;
 
 const $ = id => document.getElementById(id);
@@ -213,6 +240,7 @@ async function api(url, op = {}) {
   try {
     const r = await fetch(url, { credentials: 'same-origin', ...op });
     if (r.status === 401) { mostrarLogin(); return null; }
+    if (r.status === 403) { comAviso(T().forbidden); return null; }
     if (!r.ok) throw new Error('http_' + r.status);
     semAviso();
     return r.headers.get('content-type')?.includes('json') ? await r.json() : true;
@@ -221,7 +249,7 @@ async function api(url, op = {}) {
     return null;
   }
 }
-const comAviso = () => { $('avisoMsg').textContent = T().offline; $('aviso').classList.remove('hide'); };
+const comAviso = (m = T().offline) => { $('avisoMsg').textContent = m; $('aviso').classList.remove('hide'); };
 const semAviso = () => $('aviso').classList.add('hide');
 $('retentar').onclick = () => carregarTudo();
 
@@ -231,7 +259,9 @@ function mostrarLogin() {
   $('entrar').classList.remove('hide');
   $('lista').classList.add('hide');
   $('importar').classList.add('hide');
-  setTimeout(() => $('senha').focus(), 50);
+  $('utilizadores').classList.add('hide');
+  $('users').classList.add('hide');
+  setTimeout(() => ($('utilizador').value ? $('senha') : $('utilizador')).focus(), 50);
 }
 
 $('formLogin').onsubmit = async e => {
@@ -242,10 +272,11 @@ $('formLogin').onsubmit = async e => {
   try {
     r = await fetch('api/login', { method: 'POST', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ senha: $('senha').value }) });
+      body: JSON.stringify({ utilizador: $('utilizador').value, senha: $('senha').value }) });
   } catch (err) { msg.textContent = T().offline; return; }
   if (!r.ok) { msg.textContent = T().loginErr; $('senha').select(); return; }
   $('senha').value = '';
+  eu = (await r.json()).utilizador;
   $('entrar').classList.add('hide');
   await carregarTudo();
   mostrar('lista');
@@ -253,7 +284,7 @@ $('formLogin').onsubmit = async e => {
 
 $('sair').onclick = async () => {
   await fetch('api/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
-  lotes = []; relatorios = [];
+  lotes = []; relatorios = []; utilizadores = []; eu = null;
   mostrarLogin();
 };
 
@@ -264,7 +295,7 @@ async function carregarTudo() {
   if (a) lotes = a.lotes;
   const b = await api('api/relatorios');
   if (b) relatorios = b.relatorios;
-  if (ecra === 'lista') desenhar(); else desenharFontes();
+  redesenhar();
 }
 
 /* ───────────────────────── 6. Filtro e pesquisa ────────────────────────── */
@@ -293,17 +324,24 @@ function aplicarIdioma() {
 }
 
 function mostrar(nome) {
+  if ((nome === 'utilizadores' || nome === 'importar') && !eAdmin()) nome = 'lista';
   ecra = nome;
-  $('lista').classList.toggle('hide', nome !== 'lista');
-  $('importar').classList.toggle('hide', nome !== 'importar');
+  for (const e of ['lista', 'importar', 'utilizadores']) $(e).classList.toggle('hide', nome !== e);
   $('back').classList.toggle('hide', nome === 'lista');
-  $('title').textContent = nome === 'lista' ? T().appTitle : T().importTitle;
-  if (nome === 'lista') desenhar(); else desenharFontes();
+  $('users').classList.toggle('hide', !eAdmin() || nome === 'utilizadores');
+  $('fab').classList.toggle('hide', !eAdmin());
+  $('title').textContent = { lista: T().appTitle, importar: T().importTitle, utilizadores: T().usersTitle }[nome];
+  redesenhar();
+  if (nome === 'utilizadores') carregarUtilizadores();
   window.scrollTo(0, 0);
+}
+function redesenhar() {
+  if (ecra === 'lista') desenhar(); else if (ecra === 'importar') desenharFontes(); else desenharUtilizadores();
 }
 
 $('back').onclick = () => mostrar('lista');
 $('imp').onclick = () => mostrar('importar');
+$('users').onclick = () => mostrar('utilizadores');
 $('pick').onclick = () => $('file').click();
 $('file').onchange = e => { if (e.target.files.length) importar([...e.target.files]); };
 $('lang').onchange = () => {
@@ -468,7 +506,8 @@ function desenharFontes() {
   el.innerHTML = relatorios.map(f => `<div class="src" data-a="${esc(f.albaran || '')}">
       <span><b>${esc(t.alb)} ${esc(f.albaran || '—')}</b>
       <small>${esc(t.srcLine(f.n, f.abertos, f.fecha))}${f.proveedor ? ' · ' + esc(f.proveedor) : ''}</small></span>
-      <button>${esc(t.remove)}</button></div>`).join('');
+      ${eAdmin() ? `<button>${esc(t.remove)}</button>` : ''}</div>`).join('');
+  if (!eAdmin()) return;
   el.querySelectorAll('.src').forEach(d => d.querySelector('button').onclick = async () => {
     const a = d.dataset.a;
     if (!confirm(t.confirmRemove(a))) return;
@@ -476,7 +515,78 @@ function desenharFontes() {
   });
 }
 
-/* ───────────────────────── 11. Arranque ────────────────────────────────── */
+/* ───────────────────────── 11. Utilizadores (administrador) ────────────── */
+
+const nomePapel = p => p === 'admin' ? T().roleAdmin : T().roleStock;
+
+/** Como api(), mas devolve o código de erro do servidor para o mostrar. */
+async function pedidoUser(url, op = {}) {
+  try {
+    const r = await fetch(url, { credentials: 'same-origin', ...op });
+    if (r.status === 401) { mostrarLogin(); return { erro: 'sessao' }; }
+    const d = await r.json().catch(() => ({}));
+    return r.ok ? d : { erro: d.erro || 'outro' };
+  } catch (e) { return { erro: 'outro' }; }
+}
+const json = (method, corpo) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) });
+
+function msgUser(texto, bom) {
+  const m = $('userMsg');
+  m.textContent = texto || ''; m.className = bom ? 'ok' : 'bad';
+}
+const erroUser = c => T().uErr[c] || T().uErr.outro;
+
+async function carregarUtilizadores() {
+  const r = await api('api/utilizadores');
+  if (r) { utilizadores = r.utilizadores; desenharUtilizadores(); }
+}
+
+function desenharUtilizadores() {
+  const t = T();
+  $('quem').textContent = eu ? t.loggedAs(eu.nome, nomePapel(eu.papel)) : '';
+  $('listaUsers').innerHTML = utilizadores.map(u => `<div class="usr" data-id="${u.id}">
+      <b>${esc(u.nome)} ${u.id === eu?.id ? `<small>${esc(t.you)}</small>` : ''}</b>
+      <select class="papel">${['estoquista', 'admin'].map(p =>
+        `<option value="${p}"${u.papel === p ? ' selected' : ''}>${esc(nomePapel(p))}</option>`).join('')}</select>
+      <button class="pw">${esc(t.setPass)}</button>
+      ${u.id === eu?.id ? '' : `<button class="del">${esc(t.del)}</button>`}
+    </div>`).join('');
+  $('listaUsers').querySelectorAll('.usr').forEach(el => {
+    const u = utilizadores.find(x => x.id === +el.dataset.id);
+    el.querySelector('.papel').onchange = async e => {
+      const r = await pedidoUser(`api/utilizadores/${u.id}`, json('PATCH', { papel: e.target.value }));
+      if (r.erro) { msgUser(erroUser(r.erro)); e.target.value = u.papel; return; }
+      msgUser('');
+      if (u.id === eu.id) { eu.papel = e.target.value; if (!eAdmin()) return mostrar('lista'); }
+      carregarUtilizadores();
+    };
+    el.querySelector('.pw').onclick = async () => {
+      const s = prompt(t.promptPass(u.nome));
+      if (s == null) return;
+      const r = await pedidoUser(`api/utilizadores/${u.id}`, json('PATCH', { senha: s }));
+      msgUser(r.erro ? erroUser(r.erro) : t.passChanged(u.nome), !r.erro);
+    };
+    el.querySelector('.del')?.addEventListener('click', async () => {
+      if (!confirm(t.confirmDelUser(u.nome))) return;
+      const r = await pedidoUser(`api/utilizadores/${u.id}`, { method: 'DELETE' });
+      if (r.erro) return msgUser(erroUser(r.erro));
+      msgUser(''); carregarUtilizadores();
+    });
+  });
+}
+
+$('formUser').onsubmit = async e => {
+  e.preventDefault();
+  const nome = $('nuNome').value.trim();
+  const r = await pedidoUser('api/utilizadores',
+    json('POST', { nome, senha: $('nuSenha').value, papel: $('nuPapel').value }));
+  if (r.erro) return msgUser(erroUser(r.erro));
+  $('nuNome').value = ''; $('nuSenha').value = '';
+  msgUser(T().userCreated(nome), true);
+  carregarUtilizadores();
+};
+
+/* ───────────────────────── 12. Arranque ────────────────────────────────── */
 
 (async function arrancar() {
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
@@ -484,6 +594,7 @@ function desenharFontes() {
   let s;
   try { s = await (await fetch('api/sessao', { credentials: 'same-origin' })).json(); } catch (e) {}
   if (!s?.autenticado) return mostrarLogin();
+  eu = s.utilizador;
   await carregarTudo();
   mostrar('lista');
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
