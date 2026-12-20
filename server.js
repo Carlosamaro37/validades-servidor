@@ -87,12 +87,51 @@ function soAdmin(req, res, next) {
     : res.status(403).json({ erro: 'sem_permissao' }));
 }
 
+/* ── limite de tentativas falhadas ───────────────────────────────────────
+   Por IP (quem tenta muitas senhas) e por utilizador (quem tenta a mesma
+   conta de vários IPs). O limite por conta é mais largo, para que um
+   estranho não consiga bloquear o administrador só por errar de propósito.
+   Fica em memória: reiniciar o servidor limpa tudo, o que chega aqui. */
+
+const JANELA = 15 * 60e3;
+const LIMITE = { ip: 10, conta: 30 };
+const falhas = new Map();                  // chave -> { n, desde }
+
+function contagem(chave) {
+  const f = falhas.get(chave);
+  if (f && Date.now() - f.desde > JANELA) { falhas.delete(chave); return null; }
+  return f;
+}
+function bloqueadoAte(chaves) {
+  let ate = 0;
+  for (const [chave, max] of chaves) {
+    const f = contagem(chave);
+    if (f && f.n >= max) ate = Math.max(ate, f.desde + JANELA);
+  }
+  return ate;
+}
+function falhou(chaves) {
+  for (const [chave] of chaves) {
+    const f = contagem(chave);
+    if (f) f.n++; else falhas.set(chave, { n: 1, desde: Date.now() });
+  }
+}
+setInterval(() => { for (const k of falhas.keys()) contagem(k); }, JANELA).unref();
+
 app.post('/api/login', express.json({ limit: '1kb' }), (req, res) => {
   const nome = String(req.body?.utilizador || '').trim();
   const senha = String(req.body?.senha || '');
+  const chaves = [[`ip:${req.ip}`, LIMITE.ip], [`conta:${nome.toLowerCase()}`, LIMITE.conta]];
+  const ate = bloqueadoAte(chaves);
+  if (ate) {
+    const espera = Math.ceil((ate - Date.now()) / 1000);
+    res.setHeader('Retry-After', espera);
+    return res.status(429).json({ erro: 'muitas_tentativas', minutos: Math.ceil(espera / 60) });
+  }
   const u = nome ? q.utilizadorPorNome.get(nome) : null;
   const ok = confereSenha(senha, u ? u.senha : SENHA_FALSA) && !!u;
-  if (!ok) return res.status(401).json({ erro: 'senha_errada' });
+  if (!ok) { falhou(chaves); return res.status(401).json({ erro: 'senha_errada' }); }
+  falhas.delete(`ip:${req.ip}`);
   darSessao(req, res, u);
   res.json({ ok: true, utilizador: publico(u) });
 });

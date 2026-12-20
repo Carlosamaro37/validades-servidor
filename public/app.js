@@ -134,6 +134,7 @@ const I18N = {
   es: { locale: 'es-ES', appTitle: 'Control de Caducidades', backAria: 'Volver', langAria: 'Idioma',
     loginTitle: 'Control de Caducidades', loginHint: 'Introduce tu usuario y contraseña.',
     userPh: 'Usuario', loginPh: 'Contraseña', loginBtn: 'Entrar', loginErr: 'Usuario o contraseña incorrectos.',
+    loginLock: m => `Demasiados intentos. Prueba de nuevo dentro de ${m} min.`,
     logout: 'Salir', forbidden: 'Solo un administrador puede hacer esto.',
     usersBtn: 'Usuarios', usersTitle: 'Usuarios', newUser: 'Nuevo usuario',
     newPassPh: 'Contraseña (mín. 6 caracteres)', roleAdmin: 'Administrador', roleStock: 'Reponedor',
@@ -176,6 +177,7 @@ const I18N = {
   pt: { locale: 'pt-BR', appTitle: 'Controlo de Validades', backAria: 'Voltar', langAria: 'Idioma',
     loginTitle: 'Controlo de Validades', loginHint: 'Introduza o seu utilizador e palavra-passe.',
     userPh: 'Utilizador', loginPh: 'Palavra-passe', loginBtn: 'Entrar', loginErr: 'Utilizador ou palavra-passe errados.',
+    loginLock: m => `Tentativas a mais. Tente de novo daqui a ${m} min.`,
     logout: 'Sair', forbidden: 'Só um administrador pode fazer isto.',
     usersBtn: 'Utilizadores', usersTitle: 'Utilizadores', newUser: 'Novo utilizador',
     newPassPh: 'Palavra-passe (mín. 6 caracteres)', roleAdmin: 'Administrador', roleStock: 'Estoquista',
@@ -278,6 +280,7 @@ $('formLogin').onsubmit = async e => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ utilizador: $('utilizador').value, senha: $('senha').value }) });
   } catch (err) { msg.textContent = T().offline; return; }
+  if (r.status === 429) { msg.textContent = T().loginLock((await r.json().catch(() => ({}))).minutos || 15); return; }
   if (!r.ok) { msg.textContent = T().loginErr; $('senha').select(); return; }
   $('senha').value = '';
   eu = (await r.json()).utilizador;

@@ -62,6 +62,10 @@ utilizador a cada pedido, por isso apagar uma conta, mudar-lhe o papel ou a
 palavra-passe tem efeito imediato nas sessões abertas. Tem de ficar sempre
 pelo menos um administrador, e ninguém se pode apagar a si próprio.
 
+Depois de 10 tentativas falhadas do mesmo IP (ou 30 na mesma conta, vindas de
+qualquer IP) o login fica bloqueado durante 15 minutos. A contagem é guardada em
+memória: reiniciar o servidor apaga-a.
+
 As restrições aplicam-se no servidor (`403` para quem não é administrador);
 esconder os botões na interface é só conveniência.
 
